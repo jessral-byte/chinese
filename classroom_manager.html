@@ -150,6 +150,9 @@
                 <button onclick="switchTab('homework')" id="tab-btn-homework" class="px-4 py-2 rounded-xl text-sm font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer">
                     📝 作業登記
                 </button>
+                <button onclick="switchTab('summary')" id="tab-btn-summary" class="px-4 py-2 rounded-xl text-sm font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer">
+                    📊 缺交統計
+                </button>
                 <button onclick="switchTab('lottery')" id="tab-btn-lottery" class="px-4 py-2 rounded-xl text-sm font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer">
                     🎰 幸運抽籤
                 </button>
@@ -194,6 +197,9 @@
                     <div class="flex flex-wrap items-center gap-2">
                         <button onclick="switchTab('homework')" class="px-3.5 py-2 rounded-xl bg-sage-600 hover:bg-sage-700 text-white font-extrabold text-xs sm:text-sm shadow-xs transition cursor-pointer">
                             📝 進入作業登記
+                        </button>
+                        <button onclick="switchTab('summary')" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-extrabold text-xs sm:text-sm transition cursor-pointer">
+                            📊 缺交總統計
                         </button>
                         <button onclick="switchTab('lottery')" class="px-3.5 py-2 rounded-xl bg-amberwarm-100 hover:bg-amberwarm-400/30 text-amber-800 font-extrabold text-xs sm:text-sm transition cursor-pointer">
                             🎰 幸運抽籤
@@ -315,6 +321,87 @@
 
             <!-- 學生方塊網格 -->
             <div id="hw-student-grid" class="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-2.5 sm:gap-3">
+            </div>
+        </section>
+
+        <!-- =====================================================================
+             分頁 1.5：作業缺交總統計表
+             ===================================================================== -->
+        <section id="view-summary" class="hidden space-y-4">
+            <!-- 總覽控制與篩選卡片 -->
+            <div class="bg-white rounded-3xl p-4 sm:p-5 shadow-xs border border-stone-200/80 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-lg sm:text-xl font-black text-slate-800 flex items-center gap-2">
+                            <span>📊</span>
+                            <span id="summary-class-title">701班 作業缺交總統計表</span>
+                            <span id="summary-hw-total-badge" class="text-xs sm:text-sm font-extrabold px-2.5 py-0.5 rounded-full bg-sage-50 text-sage-700 border border-sage-200">累計 1 份作業</span>
+                        </h2>
+                        <p class="text-xs text-slate-400 font-bold mt-1">自動彙整所有已建立作業，清楚統計每位學生「❌ 未交」與「✏️ 待訂正」的累計份數與明細</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 shrink-0">
+                        <button onclick="copySummaryReport()" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-extrabold text-xs sm:text-sm shadow-xs transition cursor-pointer">
+                            📋 複製全班缺交總表
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 關鍵統計指標卡 -->
+                <div class="grid grid-cols-3 gap-2 sm:gap-3">
+                    <div class="rounded-2xl bg-rose-50/70 border border-rose-200/80 p-3 text-center">
+                        <div class="text-xs font-extrabold text-rose-600">尚有未交人數</div>
+                        <div class="text-xl sm:text-2xl font-black text-rose-700 mt-0.5"><span id="sum-stat-unsub-stu">0</span> <span class="text-xs font-bold">人</span></div>
+                    </div>
+                    <div class="rounded-2xl bg-amber-50/70 border border-amber-200/80 p-3 text-center">
+                        <div class="text-xs font-extrabold text-amber-700">尚待訂正人數</div>
+                        <div class="text-xl sm:text-2xl font-black text-amber-800 mt-0.5"><span id="sum-stat-corr-stu">0</span> <span class="text-xs font-bold">人</span></div>
+                    </div>
+                    <div class="rounded-2xl bg-emerald-50/70 border border-emerald-200/80 p-3 text-center">
+                        <div class="text-xs font-extrabold text-emerald-700">全數準時完成</div>
+                        <div class="text-xl sm:text-2xl font-black text-emerald-700 mt-0.5"><span id="sum-stat-perfect-stu">0</span> <span class="text-xs font-bold">人</span></div>
+                    </div>
+                </div>
+
+                <!-- 檢視與排序切換列 -->
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100">
+                    <div class="flex items-center gap-1.5">
+                        <button id="sum-filter-missing" onclick="setSummaryFilter('missing')" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white font-extrabold text-xs sm:text-sm transition cursor-pointer">
+                            🚨 僅看有缺交/待訂正
+                        </button>
+                        <button id="sum-filter-all" onclick="setSummaryFilter('all')" type="button" class="px-3 py-1.5 rounded-xl bg-stone-100 text-slate-600 hover:bg-stone-200 font-bold text-xs sm:text-sm transition cursor-pointer">
+                            👥 顯示全班名單
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-xs font-extrabold text-slate-400">排序：</span>
+                        <button id="sum-sort-count" onclick="setSummarySort('count')" type="button" class="px-2.5 py-1.5 rounded-xl bg-sage-50 text-sage-700 border border-sage-200 font-extrabold text-xs transition cursor-pointer">
+                            依缺交份數（多→少）
+                        </button>
+                        <button id="sum-sort-no" onclick="setSummarySort('no')" type="button" class="px-2.5 py-1.5 rounded-xl bg-stone-100 text-slate-600 font-bold text-xs transition cursor-pointer">
+                            依座號順序
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 缺交總統計明細表格 -->
+            <div class="bg-white rounded-3xl shadow-xs border border-stone-200/80 overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-stone-50 border-b border-stone-200/80 text-xs sm:text-sm font-black text-slate-600">
+                                <th class="py-3 px-3 sm:px-4 w-16 text-center">座號</th>
+                                <th class="py-3 px-3 sm:px-4 w-24 sm:w-28">姓名</th>
+                                <th class="py-3 px-2 sm:px-3 w-20 text-center text-rose-600">❌ 未交</th>
+                                <th class="py-3 px-2 sm:px-3 w-20 text-center text-amber-700">✏️ 待訂正</th>
+                                <th class="py-3 px-2 sm:px-3 w-20 text-center text-slate-700">合計缺交</th>
+                                <th class="py-3 px-3 sm:px-4">缺交與待訂正作業明細（點擊可直接跳轉該份作業）</th>
+                            </tr>
+                        </thead>
+                        <tbody id="summary-table-body" class="divide-y divide-stone-100 text-sm font-bold text-slate-700">
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </section>
 
@@ -537,26 +624,30 @@
 
     <!-- 手機版底部固定原生導覽列 -->
     <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-stone-200/80 shadow-xs safe-bottom-bar">
-        <div class="grid grid-cols-5 h-14">
+        <div class="grid grid-cols-6 h-14">
             <button id="mob-tab-home" onclick="switchTab('home')" type="button" class="flex flex-col items-center justify-center py-1.5 text-sage-600 font-extrabold cursor-pointer">
-                <span class="text-lg leading-none">🏫</span>
-                <span class="text-[11px] mt-0.5">名單</span>
+                <span class="text-base leading-none">🏫</span>
+                <span class="text-[10px] mt-0.5">名單</span>
             </button>
             <button id="mob-tab-homework" onclick="switchTab('homework')" type="button" class="flex flex-col items-center justify-center py-1.5 text-slate-400 font-bold hover:text-slate-600 cursor-pointer">
-                <span class="text-lg leading-none">📝</span>
-                <span class="text-[11px] mt-0.5">作業</span>
+                <span class="text-base leading-none">📝</span>
+                <span class="text-[10px] mt-0.5">作業</span>
+            </button>
+            <button id="mob-tab-summary" onclick="switchTab('summary')" type="button" class="flex flex-col items-center justify-center py-1.5 text-slate-400 font-bold hover:text-slate-600 cursor-pointer">
+                <span class="text-base leading-none">📊</span>
+                <span class="text-[10px] mt-0.5">統計</span>
             </button>
             <button id="mob-tab-lottery" onclick="switchTab('lottery')" type="button" class="flex flex-col items-center justify-center py-1.5 text-slate-400 font-bold hover:text-slate-600 cursor-pointer">
-                <span class="text-lg leading-none">🎰</span>
-                <span class="text-[11px] mt-0.5">抽籤</span>
+                <span class="text-base leading-none">🎰</span>
+                <span class="text-[10px] mt-0.5">抽籤</span>
             </button>
             <button id="mob-tab-groups" onclick="switchTab('groups')" type="button" class="flex flex-col items-center justify-center py-1.5 text-slate-400 font-bold hover:text-slate-600 cursor-pointer">
-                <span class="text-lg leading-none">👥</span>
-                <span class="text-[11px] mt-0.5">分組</span>
+                <span class="text-base leading-none">👥</span>
+                <span class="text-[10px] mt-0.5">分組</span>
             </button>
             <button id="mob-tab-manage" onclick="switchTab('manage')" type="button" class="flex flex-col items-center justify-center py-1.5 text-slate-400 font-bold hover:text-slate-600 cursor-pointer">
-                <span class="text-lg leading-none">⚙️</span>
-                <span class="text-[11px] mt-0.5">設定/同步</span>
+                <span class="text-base leading-none">⚙️</span>
+                <span class="text-[10px] mt-0.5">設定</span>
             </button>
         </div>
     </nav>
@@ -1456,27 +1547,226 @@
         }
 
         /* ==========================================================================
-           6. 功能二：幸運抽籤邏輯與特效
+           5.5 功能一之二：作業缺交總統計表邏輯與渲染
            ========================================================================== */
-        let lotteryState = {
-            mode: 'unique',
-            count: 1,
-            excludedIds: new Set(),
-            drawnHistory: [],
-            isRolling: false
+        let summaryState = {
+            filter: 'missing', // 'missing' | 'all'
+            sortBy: 'count'    // 'count' | 'no'
         };
 
-        function setLotteryMode(mode) {
-            lotteryState.mode = mode;
-            const btnUnique = document.getElementById('lot-mode-unique');
-            const btnRepeat = document.getElementById('lot-mode-repeat');
-            if (mode === 'unique') {
-                btnUnique.className = 'flex-1 py-2 rounded-xl text-sm font-extrabold bg-white text-sage-700 shadow-xs transition cursor-pointer';
-                btnRepeat.className = 'flex-1 py-2 rounded-xl text-sm font-bold text-slate-500 hover:text-slate-700 transition cursor-pointer';
-            } else {
-                btnRepeat.className = 'flex-1 py-2 rounded-xl text-sm font-extrabold bg-white text-sage-700 shadow-xs transition cursor-pointer';
-                btnUnique.className = 'flex-1 py-2 rounded-xl text-sm font-bold text-slate-500 hover:text-slate-700 transition cursor-pointer';
+        function setSummaryFilter(filterMode) {
+            summaryState.filter = filterMode;
+            renderSummaryView();
+        }
+
+        function setSummarySort(sortMode) {
+            summaryState.sortBy = sortMode;
+            renderSummaryView();
+        }
+
+        function jumpToHomeworkFromSummary(hwId) {
+            const cls = getCurrentClass();
+            if (!cls) return;
+            cls.currentHwId = hwId;
+            saveState();
+            switchTab('homework');
+        }
+
+        function getClassHomeworkSummaryStats() {
+            const cls = getCurrentClass();
+            if (!cls) return [];
+
+            return cls.students.map(stu => {
+                const unsubmittedHws = [];
+                const correctionHws = [];
+
+                cls.homeworks.forEach(hw => {
+                    const st = normalizeHwStatus(hw.records[stu.id]);
+                    if (st === 'unsubmitted') {
+                        unsubmittedHws.push({ id: hw.id, title: hw.title });
+                    } else if (st === 'correction') {
+                        correctionHws.push({ id: hw.id, title: hw.title });
+                    }
+                });
+
+                return {
+                    student: stu,
+                    unsubmittedCount: unsubmittedHws.length,
+                    correctionCount: correctionHws.length,
+                    totalMissingCount: unsubmittedHws.length + correctionHws.length,
+                    unsubmittedHws,
+                    correctionHws
+                };
+            });
+        }
+
+        function renderSummaryView() {
+            const cls = getCurrentClass();
+            if (!cls) return;
+
+            const titleEl = document.getElementById('summary-class-title');
+            const badgeEl = document.getElementById('summary-hw-total-badge');
+            if (titleEl) titleEl.textContent = `${cls.name} 作業缺交總統計表`;
+            if (badgeEl) badgeEl.textContent = `累計 ${cls.homeworks.length} 份作業`;
+
+            const allStats = getClassHomeworkSummaryStats();
+
+            const unsubStuCount = allStats.filter(s => s.unsubmittedCount > 0).length;
+            const corrStuCount = allStats.filter(s => s.correctionCount > 0).length;
+            const perfectStuCount = allStats.filter(s => s.totalMissingCount === 0).length;
+
+            const elUnsub = document.getElementById('sum-stat-unsub-stu');
+            const elCorr = document.getElementById('sum-stat-corr-stu');
+            const elPerf = document.getElementById('sum-stat-perfect-stu');
+            if (elUnsub) elUnsub.textContent = unsubStuCount;
+            if (elCorr) elCorr.textContent = corrStuCount;
+            if (elPerf) elPerf.textContent = perfectStuCount;
+
+            // 更新篩選與排序按鈕樣式
+            const btnFilterMissing = document.getElementById('sum-filter-missing');
+            const btnFilterAll = document.getElementById('sum-filter-all');
+            if (btnFilterMissing && btnFilterAll) {
+                btnFilterMissing.className = summaryState.filter === 'missing'
+                    ? 'px-3 py-1.5 rounded-xl bg-slate-800 text-white font-extrabold text-xs sm:text-sm transition cursor-pointer'
+                    : 'px-3 py-1.5 rounded-xl bg-stone-100 text-slate-600 hover:bg-stone-200 font-bold text-xs sm:text-sm transition cursor-pointer';
+                btnFilterAll.className = summaryState.filter === 'all'
+                    ? 'px-3 py-1.5 rounded-xl bg-slate-800 text-white font-extrabold text-xs sm:text-sm transition cursor-pointer'
+                    : 'px-3 py-1.5 rounded-xl bg-stone-100 text-slate-600 hover:bg-stone-200 font-bold text-xs sm:text-sm transition cursor-pointer';
             }
+
+            const btnSortCount = document.getElementById('sum-sort-count');
+            const btnSortNo = document.getElementById('sum-sort-no');
+            if (btnSortCount && btnSortNo) {
+                btnSortCount.className = summaryState.sortBy === 'count'
+                    ? 'px-2.5 py-1.5 rounded-xl bg-sage-50 text-sage-700 border border-sage-200 font-extrabold text-xs transition cursor-pointer'
+                    : 'px-2.5 py-1.5 rounded-xl bg-stone-100 text-slate-600 font-bold text-xs transition cursor-pointer';
+                btnSortNo.className = summaryState.sortBy === 'no'
+                    ? 'px-2.5 py-1.5 rounded-xl bg-sage-50 text-sage-700 border border-sage-200 font-extrabold text-xs transition cursor-pointer'
+                    : 'px-2.5 py-1.5 rounded-xl bg-stone-100 text-slate-600 font-bold text-xs transition cursor-pointer';
+            }
+
+            let displayList = summaryState.filter === 'missing'
+                ? allStats.filter(s => s.totalMissingCount > 0)
+                : [...allStats];
+
+            if (summaryState.sortBy === 'count') {
+                displayList.sort((a, b) => {
+                    if (b.totalMissingCount !== a.totalMissingCount) return b.totalMissingCount - a.totalMissingCount;
+                    if (b.unsubmittedCount !== a.unsubmittedCount) return b.unsubmittedCount - a.unsubmittedCount;
+                    return a.student.no - b.student.no;
+                });
+            } else {
+                displayList.sort((a, b) => a.student.no - b.student.no);
+            }
+
+            const tbody = document.getElementById('summary-table-body');
+            if (!tbody) return;
+            tbody.innerHTML = '';
+
+            if (displayList.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="6" class="py-12 text-center text-slate-400 font-bold text-base">
+                            🎉 太棒了！目前全班所有作業都已繳交且訂正完畢，無人缺交！
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            displayList.forEach(item => {
+                const tr = document.createElement('tr');
+                tr.className = item.totalMissingCount > 0
+                    ? 'hover:bg-rose-50/30 transition'
+                    : 'hover:bg-stone-50/70 transition opacity-80';
+
+                const tagsHtml = [];
+                item.unsubmittedHws.forEach(h => {
+                    tagsHtml.push(`
+                        <button type="button" onclick="jumpToHomeworkFromSummary('${h.id}')" title="點擊前往該作業登記頁"
+                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#FEE2E2] hover:bg-red-200 text-[#DC2626] text-xs font-extrabold transition cursor-pointer">
+                            <span>❌</span>
+                            <span>${h.title}</span>
+                        </button>
+                    `);
+                });
+                item.correctionHws.forEach(h => {
+                    tagsHtml.push(`
+                        <button type="button" onclick="jumpToHomeworkFromSummary('${h.id}')" title="點擊前往該作業登記頁"
+                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#FEF3C7] hover:bg-amber-200 text-amber-800 text-xs font-extrabold transition cursor-pointer">
+                            <span>✏️</span>
+                            <span>${h.title}</span>
+                        </button>
+                    `);
+                });
+
+                const detailHtml = tagsHtml.length > 0
+                    ? `<div class="flex flex-wrap gap-1.5">${tagsHtml.join('')}</div>`
+                    : `<span class="text-xs font-extrabold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-xl">✅ 全部完成</span>`;
+
+                tr.innerHTML = `
+                    <td class="py-3 px-3 sm:px-4 text-center font-extrabold text-slate-500">
+                        ${String(item.student.no).padStart(2, '0')}
+                    </td>
+                    <td class="py-3 px-3 sm:px-4 font-black text-slate-800 text-base">
+                        ${item.student.name}
+                    </td>
+                    <td class="py-3 px-2 sm:px-3 text-center">
+                        ${item.unsubmittedCount > 0
+                            ? `<span class="inline-block min-w-[28px] px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-black text-xs sm:text-sm">${item.unsubmittedCount}</span>`
+                            : `<span class="text-slate-300 font-bold">0</span>`}
+                    </td>
+                    <td class="py-3 px-2 sm:px-3 text-center">
+                        ${item.correctionCount > 0
+                            ? `<span class="inline-block min-w-[28px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-black text-xs sm:text-sm">${item.correctionCount}</span>`
+                            : `<span class="text-slate-300 font-bold">0</span>`}
+                    </td>
+                    <td class="py-3 px-2 sm:px-3 text-center">
+                        ${item.totalMissingCount > 0
+                            ? `<span class="inline-block min-w-[32px] px-2.5 py-0.5 rounded-full bg-slate-800 text-white font-black text-xs sm:text-sm">${item.totalMissingCount} 份</span>`
+                            : `<span class="text-emerald-600 font-extrabold text-xs">0 份</span>`}
+                    </td>
+                    <td class="py-3 px-3 sm:px-4">
+                        ${detailHtml}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function copySummaryReport() {
+            const cls = getCurrentClass();
+            if (!cls) return;
+            const today = new Date();
+            const dateStr = `${today.getMonth() + 1}/${today.getDate()}`;
+            const missingStudents = getClassHomeworkSummaryStats()
+                .filter(s => s.totalMissingCount > 0)
+                .sort((a, b) => b.totalMissingCount - a.totalMissingCount || a.student.no - b.student.no);
+
+            if (missingStudents.length === 0) {
+                copyTextToClipboard(`🎉 【${cls.name} 作業總統計（${dateStr}）】\n全班累計 ${cls.homeworks.length} 份作業皆已全數完成！`, '📋 已複製全班完成報告！');
+                return;
+            }
+
+            const lines = [
+                `📊 【${cls.name} 作業缺交總統計表（${dateStr}）】`,
+                `📚 統計範圍：累計共 ${cls.homeworks.length} 份作業`,
+                `────────────────────`
+            ];
+
+            missingStudents.forEach(item => {
+                const parts = [];
+                if (item.unsubmittedCount > 0) {
+                    parts.push(`❌未交(${item.unsubmittedCount})：${item.unsubmittedHws.map(h => h.title).join('、')}`);
+                }
+                if (item.correctionCount > 0) {
+                    parts.push(`✏️待訂正(${item.correctionCount})：${item.correctionHws.map(h => h.title).join('、')}`);
+                }
+                lines.push(`${String(item.student.no).padStart(2, '0')} ${item.student.name}【共缺 ${item.totalMissingCount} 份】→ ${parts.join(' ｜ ')}`);
+            });
+
+            copyTextToClipboard(lines.join('\n'), '📋 已複製全班缺交總統計表！');
+        }
             renderLotteryView();
         }
 
@@ -1798,381 +2088,4 @@
                              class="flex items-center justify-between px-3 py-2 rounded-2xl border-2 transition cursor-pointer ${isSwapSelected ? 'border-amber-400 bg-amber-50 scale-[1.02]' : 'border-stone-100 bg-stone-50/70 hover:border-sage-300'}">
                             <div class="flex items-center gap-2 font-extrabold text-sm sm:text-base text-slate-700">
                                 <span class="text-xs font-bold text-slate-400">${String(m.no).padStart(2, '0')}</span>
-                                <span>${m.name}</span>
-                                ${isLeader ? '<span class="text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-extrabold">👑 組長</span>' : ''}
-                            </div>
-                            <button type="button" onclick="setGroupLeader(event, ${gIdx}, '${m.id}')" title="設為組長"
-                                class="text-xs px-2 py-1 rounded-lg font-bold transition ${isLeader ? 'bg-amber-400 text-white' : 'bg-white text-slate-400 hover:text-amber-500 border border-stone-200'}">
-                                👑
-                            </button>
-                        </div>
-                    `;
-                }).join('');
-
-                card.innerHTML = `
-                    <div class="flex items-center justify-between border-b border-stone-100 pb-2.5">
-                        <div class="flex items-center gap-2">
-                            <span class="w-3 h-3 rounded-full ${colorClass}"></span>
-                            <h3 class="font-black text-base sm:text-lg text-slate-800">${grp.name}</h3>
-                        </div>
-                        <span class="text-xs font-extrabold text-slate-500 bg-stone-100 px-2.5 py-1 rounded-full">${grp.members.length} 人</span>
-                    </div>
-                    <div class="flex flex-col gap-2">${membersHtml}</div>
-                `;
-                container.appendChild(card);
-            });
-        }
-
-        function copyGroupsResult() {
-            if (groupingState.groups.length === 0) {
-                showToast('⚠️ 尚未產生分組結果喔！');
-                return;
-            }
-            const cls = getCurrentClass();
-            const lines = [`👥 【${cls.name} 課堂分組名單】`];
-            groupingState.groups.forEach(g => {
-                const membersText = g.members.map(m => {
-                    const crown = g.leaderId === m.id ? '👑' : '';
-                    return `${String(m.no).padStart(2, '0')}${m.name}${crown}`;
-                }).join('、');
-                lines.push(`▸ ${g.name}（${g.members.length}人）：${membersText}`);
-            });
-            copyTextToClipboard(lines.join('\n'), '📋 已複製分組名單！');
-        }
-
-        /* ==========================================================================
-           8. 功能四：名單管理與跨載具同步
-           ========================================================================== */
-        function renderManageView() {
-            const cls = getCurrentClass();
-            const nameInput = document.getElementById('manage-class-name');
-            const rosterArea = document.getElementById('manage-roster-textarea');
-            if (nameInput) nameInput.value = cls.name;
-            if (rosterArea) {
-                rosterArea.value = cls.students.map(s => `${s.no} ${s.name}`).join('\n');
-            }
-        }
-
-        function saveClassRoster() {
-            const cls = getCurrentClass();
-            const newName = document.getElementById('manage-class-name').value.trim();
-            const rawLines = document.getElementById('manage-roster-textarea').value.split('\n');
-
-            if (newName) cls.name = newName;
-
-            const oldByNo = new Map();
-            cls.students.forEach(s => oldByNo.set(s.no, s));
-
-            const parsedStudents = [];
-            rawLines.forEach((line, idx) => {
-                const clean = line.trim();
-                if (!clean) return;
-                const match = clean.match(/^(\d+)[\s,、\t-]+(.+)$/);
-                let no, name;
-                if (match) {
-                    no = parseInt(match[1], 10);
-                    name = match[2].trim();
-                } else {
-                    no = idx + 1;
-                    name = clean;
-                }
-                const existing = oldByNo.get(no);
-                parsedStudents.push({
-                    id: existing ? existing.id : `s_${Date.now()}_${idx}`,
-                    no,
-                    name
-                });
-            });
-
-            if (parsedStudents.length === 0) {
-                showToast('⚠️ 請至少輸入一位學生姓名！');
-                return;
-            }
-
-            cls.students = parsedStudents;
-            saveState();
-            refreshAllViews();
-            showToast(`💾 已儲存「${cls.name}」名單（共 ${parsedStudents.length} 人）`);
-        }
-
-        function addNewClass() {
-            showPromptModal(
-                '新增班級',
-                '請輸入新班級名稱（例如：702班、資優社團）',
-                '702班',
-                (name) => {
-                    const clean = name.trim();
-                    if (!clean) return;
-                    const newCls = createDefaultClassData(clean, 25);
-                    appState.classes.push(newCls);
-                    appState.currentClassId = newCls.id;
-                    saveState();
-                    refreshAllViews();
-                    showToast(`➕ 已建立新班級「${clean}」`);
-                }
-            );
-        }
-
-        function deleteCurrentClass() {
-            if (appState.classes.length <= 1) {
-                showToast('⚠️ 至少需要保留一個班級喔！');
-                return;
-            }
-            const cls = getCurrentClass();
-            showConfirmModal(
-                '刪除班級確認',
-                `確定要永久刪除「${cls.name}」的所有名單與作業紀錄嗎？`,
-                () => {
-                    appState.classes = appState.classes.filter(c => c.id !== cls.id);
-                    appState.currentClassId = appState.classes[0].id;
-                    saveState();
-                    refreshAllViews();
-                    showToast('🗑️ 已刪除該班級');
-                }
-            );
-        }
-
-        function generateSyncCode() {
-            try {
-                const jsonStr = JSON.stringify(appState);
-                const encoded = btoa(unescape(encodeURIComponent(jsonStr)));
-                const box = document.getElementById('sync-code-box');
-                box.value = encoded;
-                copyTextToClipboard(encoded, '📋 已產生並複製「班級同步碼」！');
-            } catch (e) {
-                showToast('⚠️ 產生同步碼失敗');
-            }
-        }
-
-        function importSyncCode() {
-            const raw = document.getElementById('sync-code-box').value.trim();
-            if (!raw) {
-                showToast('⚠️ 請先在文字框貼上同步碼！');
-                return;
-            }
-            try {
-                const decoded = decodeURIComponent(escape(atob(raw)));
-                const parsed = JSON.parse(decoded);
-                if (!parsed || !Array.isArray(parsed.classes) || parsed.classes.length === 0) {
-                    throw new Error('格式不正確');
-                }
-                appState = parsed;
-                saveState();
-                refreshAllViews();
-                showToast('✅ 成功從同步碼還原所有班級資料！');
-            } catch (e) {
-                showToast('❌ 同步碼格式無效，請確認是否完整複製');
-            }
-        }
-
-        function exportJsonBackup() {
-            const dataStr = JSON.stringify(appState, null, 2);
-            const blob = new Blob([dataStr], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            const today = new Date().toISOString().slice(0, 10);
-            a.href = url;
-            a.download = `班級小管家備份_${today}.json`;
-            a.click();
-            URL.revokeObjectURL(url);
-            showToast('📤 已下載 JSON 備份檔');
-        }
-
-        function importJsonBackup(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                try {
-                    const parsed = JSON.parse(e.target.result);
-                    if (!parsed || !Array.isArray(parsed.classes)) throw new Error('無效格式');
-                    appState = parsed;
-                    saveState();
-                    refreshAllViews();
-                    showToast('📥 已成功匯入備份檔案！');
-                } catch (err) {
-                    showToast('❌ 檔案格式錯誤，無法匯入');
-                }
-            };
-            reader.readAsText(file);
-            event.target.value = '';
-        }
-
-        /* ==========================================================================
-           9. 通用 UI 工具：分頁切換、自訂彈窗、剪貼簿與彩帶特效
-           ========================================================================== */
-        function switchTab(tabName) {
-            ['home', 'homework', 'lottery', 'groups', 'manage'].forEach(t => {
-                const view = document.getElementById(`view-${t}`);
-                const deskBtn = document.getElementById(`tab-btn-${t}`);
-                const mobBtn = document.getElementById(`mob-tab-${t}`);
-                const isActive = t === tabName;
-
-                if (view) view.classList.toggle('hidden', !isActive);
-                if (deskBtn) {
-                    deskBtn.className = isActive
-                        ? 'px-4 py-2 rounded-xl text-sm font-extrabold transition bg-white text-sage-700 shadow-xs cursor-pointer'
-                        : 'px-4 py-2 rounded-xl text-sm font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer';
-                }
-                if (mobBtn) {
-                    mobBtn.className = isActive
-                        ? 'flex flex-col items-center justify-center py-1.5 text-sage-600 font-extrabold cursor-pointer'
-                        : 'flex flex-col items-center justify-center py-1.5 text-slate-400 font-bold hover:text-slate-600 cursor-pointer';
-                }
-            });
-
-            if (tabName === 'home') renderHomeView();
-            if (tabName === 'homework') renderHomeworkView();
-            if (tabName === 'lottery') renderLotteryView();
-            if (tabName === 'groups') renderGroupsView();
-            if (tabName === 'manage') renderManageView();
-        }
-
-        function refreshAllViews() {
-            const classSelector = document.getElementById('class-selector');
-            if (classSelector) {
-                classSelector.innerHTML = '';
-                appState.classes.forEach(c => {
-                    const opt = document.createElement('option');
-                    opt.value = c.id;
-                    opt.textContent = `🏫 ${c.name}`;
-                    if (c.id === appState.currentClassId) opt.selected = true;
-                    classSelector.appendChild(opt);
-                });
-            }
-
-            renderHomeView();
-            renderHomeworkView();
-            renderLotteryView();
-            renderGroupsView();
-            renderManageView();
-        }
-
-        function showToast(msg) {
-            const toast = document.getElementById('toast');
-            if (!toast) return;
-            toast.textContent = msg;
-            toast.classList.remove('opacity-0', 'translate-y-[-10px]');
-            clearTimeout(toast._timer);
-            toast._timer = setTimeout(() => {
-                toast.classList.add('opacity-0', 'translate-y-[-10px]');
-            }, 2400);
-        }
-
-        function copyTextToClipboard(text, successMsg) {
-            const textarea = document.createElement('textarea');
-            textarea.value = text;
-            textarea.style.position = 'fixed';
-            textarea.style.opacity = '0';
-            document.body.appendChild(textarea);
-            textarea.select();
-            try {
-                document.execCommand('copy');
-                showToast(successMsg || '📋 已複製到剪貼簿！');
-            } catch (e) {
-                showToast('⚠️ 複製失敗，請手動選取複製');
-            }
-            document.body.removeChild(textarea);
-        }
-
-        function showPromptModal(title, desc, defaultVal, onConfirm) {
-            const modal = document.getElementById('custom-modal');
-            const box = document.getElementById('modal-box');
-            box.innerHTML = `
-                <h3 class="text-lg font-black text-slate-800 mb-1">${title}</h3>
-                <p class="text-sm font-bold text-slate-500 mb-3">${desc}</p>
-                <input id="modal-prompt-input" type="text" value="${defaultVal}"
-                    class="w-full px-3.5 py-2.5 rounded-2xl border-2 border-sage-200 focus:border-sage-500 focus:outline-none font-bold text-slate-800 mb-4">
-                <div class="flex justify-end gap-2">
-                    <button id="modal-cancel-btn" type="button" class="px-4 py-2 rounded-xl bg-stone-100 text-slate-600 font-bold text-sm hover:bg-stone-200 cursor-pointer">取消</button>
-                    <button id="modal-ok-btn" type="button" class="px-5 py-2 rounded-xl bg-sage-600 text-white font-extrabold text-sm hover:bg-sage-700 cursor-pointer">確定</button>
-                </div>
-            `;
-            modal.classList.remove('hidden');
-            const input = document.getElementById('modal-prompt-input');
-            input.focus();
-            input.select();
-
-            const close = () => modal.classList.add('hidden');
-            document.getElementById('modal-cancel-btn').onclick = close;
-            document.getElementById('modal-ok-btn').onclick = () => {
-                const val = input.value;
-                close();
-                onConfirm(val);
-            };
-            input.onkeydown = (e) => {
-                if (e.key === 'Enter') document.getElementById('modal-ok-btn').click();
-            };
-        }
-
-        function showConfirmModal(title, desc, onConfirm) {
-            const modal = document.getElementById('custom-modal');
-            const box = document.getElementById('modal-box');
-            box.innerHTML = `
-                <h3 class="text-lg font-black text-slate-800 mb-1">${title}</h3>
-                <p class="text-sm font-bold text-slate-600 mb-5">${desc}</p>
-                <div class="flex justify-end gap-2">
-                    <button id="modal-cancel-btn" type="button" class="px-4 py-2 rounded-xl bg-stone-100 text-slate-600 font-bold text-sm hover:bg-stone-200 cursor-pointer">取消</button>
-                    <button id="modal-ok-btn" type="button" class="px-5 py-2 rounded-xl bg-rose-500 text-white font-extrabold text-sm hover:bg-rose-600 cursor-pointer">確定執行</button>
-                </div>
-            `;
-            modal.classList.remove('hidden');
-            const close = () => modal.classList.add('hidden');
-            document.getElementById('modal-cancel-btn').onclick = close;
-            document.getElementById('modal-ok-btn').onclick = () => {
-                close();
-                onConfirm();
-            };
-        }
-
-        function launchConfetti() {
-            const canvas = document.getElementById('confetti-canvas');
-            if (!canvas) return;
-            const ctx = canvas.getContext('2d');
-            canvas.width = window.innerWidth;
-            canvas.height = window.innerHeight;
-
-            const colors = ['#F59E0B', '#10B981', '#3B82F6', '#F43F5E', '#8B5CF6'];
-            const pieces = Array.from({ length: 70 }, () => ({
-                x: Math.random() * canvas.width,
-                y: -20 - Math.random() * 100,
-                w: 8 + Math.random() * 6,
-                h: 6 + Math.random() * 6,
-                color: colors[Math.floor(Math.random() * colors.length)],
-                vy: 3 + Math.random() * 4,
-                vx: -2 + Math.random() * 4,
-                rot: Math.random() * 360,
-                vRot: -5 + Math.random() * 10
-            }));
-
-            let frames = 0;
-            function step() {
-                ctx.clearRect(0, 0, canvas.width, canvas.height);
-                pieces.forEach(p => {
-                    p.x += p.vx;
-                    p.y += p.vy;
-                    p.rot += p.vRot;
-                    ctx.save();
-                    ctx.translate(p.x, p.y);
-                    ctx.rotate((p.rot * Math.PI) / 180);
-                    ctx.fillStyle = p.color;
-                    ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
-                    ctx.restore();
-                });
-                frames++;
-                if (frames < 110) {
-                    requestAnimationFrame(step);
-                } else {
-                    ctx.clearRect(0, 0, canvas.width, canvas.height);
-                }
-            }
-            requestAnimationFrame(step);
-        }
-
-        /* ==========================================================================
-           10. 明確掛載全域操作函式與應用程式啟動初始化
-           ========================================================================== */
-        window.switchTab = switchTab;
-        window.switchClass = switchClass;
-        window.openInstallModal = openInstallModal;
-        window.closeInstallModal = closeInst
+                     
