@@ -1295,11 +1295,33 @@
 
         function deleteCurrentHomework() {
             const cls = getCurrentClass();
+            const hw = getCurrentHomework();
+            if (!hw) return;
+
             if (cls.homeworks.length <= 1) {
-                showToast('⚠️ 至少需要保留一項作業喔！');
+                showConfirmModal(
+                    '清空並重置作業確認',
+                    `這是目前唯一的作業項目，確定要刪除「${hw.title}」並重置為全新的空白作業嗎？`,
+                    () => {
+                        const today = new Date();
+                        const dateStr = `${today.getMonth() + 1}/${today.getDate()}`;
+                        const resetHw = {
+                            id: 'hw_' + Date.now(),
+                            title: `新作業 (${dateStr})`,
+                            createdAt: Date.now(),
+                            records: {}
+                        };
+                        cls.students.forEach(s => { resetHw.records[s.id] = 'unsubmitted'; });
+                        cls.homeworks = [resetHw];
+                        cls.currentHwId = resetHw.id;
+                        saveState();
+                        renderHomeworkView();
+                        showToast('🗑️ 已刪除並重置為空白新作業');
+                    }
+                );
                 return;
             }
-            const hw = getCurrentHomework();
+
             showConfirmModal(
                 '刪除作業確認',
                 `確定要刪除「${hw.title}」及所有繳交紀錄嗎？此操作無法復原。`,
