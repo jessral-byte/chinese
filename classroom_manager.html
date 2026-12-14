@@ -144,22 +144,22 @@
 
             <!-- 桌面版功能分頁切換 -->
             <nav class="hidden md:flex items-center bg-stone-100 p-1 rounded-2xl gap-1">
-                <button onclick="switchTab('home')" id="tab-btn-home" class="px-4 py-2 rounded-xl text-sm font-extrabold transition bg-white text-sage-700 shadow-xs cursor-pointer">
+                <button onclick="switchTab('home')" id="tab-btn-home" class="px-3.5 py-2 rounded-xl text-sm font-extrabold transition bg-white text-sage-700 shadow-xs cursor-pointer whitespace-nowrap">
                     🏫 班級名單
                 </button>
-                <button onclick="switchTab('homework')" id="tab-btn-homework" class="px-4 py-2 rounded-xl text-sm font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer">
+                <button onclick="switchTab('homework')" id="tab-btn-homework" class="px-3.5 py-2 rounded-xl text-sm font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer whitespace-nowrap">
                     📝 作業登記
                 </button>
-                <button onclick="switchTab('summary')" id="tab-btn-summary" class="px-4 py-2 rounded-xl text-sm font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer">
+                <button onclick="switchTab('summary')" id="tab-btn-summary" class="px-3.5 py-2 rounded-xl text-sm font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer whitespace-nowrap">
                     📊 缺交統計
                 </button>
-                <button onclick="switchTab('lottery')" id="tab-btn-lottery" class="px-4 py-2 rounded-xl text-sm font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer">
+                <button onclick="switchTab('lottery')" id="tab-btn-lottery" class="px-3.5 py-2 rounded-xl text-sm font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer whitespace-nowrap">
                     🎰 幸運抽籤
                 </button>
-                <button onclick="switchTab('groups')" id="tab-btn-groups" class="px-4 py-2 rounded-xl text-sm font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer">
+                <button onclick="switchTab('groups')" id="tab-btn-groups" class="px-3.5 py-2 rounded-xl text-sm font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer whitespace-nowrap">
                     👥 智慧分組
                 </button>
-                <button onclick="switchTab('manage')" id="tab-btn-manage" class="px-4 py-2 rounded-xl text-sm font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer">
+                <button onclick="switchTab('manage')" id="tab-btn-manage" class="px-3.5 py-2 rounded-xl text-sm font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer whitespace-nowrap">
                     ⚙️ 設定與同步
                 </button>
             </nav>
@@ -1767,6 +1767,31 @@
 
             copyTextToClipboard(lines.join('\n'), '📋 已複製全班缺交總統計表！');
         }
+
+        /* ==========================================================================
+           6. 功能二：幸運抽籤邏輯與動畫
+           ========================================================================== */
+        let lotteryState = {
+            mode: 'unique',
+            count: 1,
+            drawnHistory: [],
+            excludedIds: new Set(),
+            isRolling: false
+        };
+
+        function setLotteryMode(mode) {
+            lotteryState.mode = mode;
+            const btnUnique = document.getElementById('lot-mode-unique');
+            const btnRepeat = document.getElementById('lot-mode-repeat');
+            if (btnUnique && btnRepeat) {
+                if (mode === 'unique') {
+                    btnUnique.className = 'flex-1 py-2 rounded-xl text-sm font-extrabold bg-white text-sage-700 shadow-xs transition cursor-pointer';
+                    btnRepeat.className = 'flex-1 py-2 rounded-xl text-sm font-bold text-slate-500 hover:text-slate-700 transition cursor-pointer';
+                } else {
+                    btnRepeat.className = 'flex-1 py-2 rounded-xl text-sm font-extrabold bg-white text-sage-700 shadow-xs transition cursor-pointer';
+                    btnUnique.className = 'flex-1 py-2 rounded-xl text-sm font-bold text-slate-500 hover:text-slate-700 transition cursor-pointer';
+                }
+            }
             renderLotteryView();
         }
 
@@ -2066,26 +2091,4 @@
                 return;
             }
 
-            const badgeColors = [
-                'bg-emerald-500', 'bg-sky-500', 'bg-amber-500',
-                'bg-rose-500', 'bg-violet-500', 'bg-teal-500'
-            ];
-
-            container.innerHTML = '';
-            groupingState.groups.forEach((grp, gIdx) => {
-                const card = document.createElement('div');
-                card.className = 'bg-white rounded-3xl p-4 sm:p-5 shadow-xs border border-stone-200/80 flex flex-col gap-3';
-                const colorClass = badgeColors[gIdx % badgeColors.length];
-
-                const membersHtml = grp.members.map((m, mIdx) => {
-                    const isSwapSelected = groupingState.swapSource &&
-                        groupingState.swapSource.groupIdx === gIdx &&
-                        groupingState.swapSource.memberIdx === mIdx;
-                    const isLeader = grp.leaderId === m.id;
-
-                    return `
-                        <div onclick="handleGroupMemberClick(${gIdx}, ${mIdx})"
-                             class="flex items-center justify-between px-3 py-2 rounded-2xl border-2 transition cursor-pointer ${isSwapSelected ? 'border-amber-400 bg-amber-50 scale-[1.02]' : 'border-stone-100 bg-stone-50/70 hover:border-sage-300'}">
-                            <div class="flex items-center gap-2 font-extrabold text-sm sm:text-base text-slate-700">
-                                <span class="text-xs font-bold text-slate-400">${String(m.no).padStart(2, '0')}</span>
-                     
+            cons
