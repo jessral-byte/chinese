@@ -2170,13 +2170,9 @@
         }
 
         /* ==========================================================================
-           10. 應用程式啟動初始化
+           10. 明確掛載全域操作函式與應用程式啟動初始化
            ========================================================================== */
-        window.addEventListener('DOMContentLoaded', () => {
-            initPWASupport();
-            loadState();
-            refreshAllViews();
-        });
-    </script>
-</body>
-</html>
+        window.switchTab = switchTab;
+        window.switchClass = switchClass;
+        window.openInstallModal = openInstallModal;
+        window.closeInstallModal = closeInst
