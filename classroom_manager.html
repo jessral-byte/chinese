@@ -2091,4 +2091,452 @@
                 return;
             }
 
-            cons
+            const badgeColors = [
+                'bg-emerald-500', 'bg-sky-500', 'bg-amber-500',
+                'bg-rose-500', 'bg-violet-500', 'bg-teal-500'
+            ];
+
+            container.innerHTML = '';
+            groupingState.groups.forEach((grp, gIdx) => {
+                const card = document.createElement('div');
+                card.className = 'bg-white rounded-3xl p-4 sm:p-5 shadow-xs border border-stone-200/80 flex flex-col gap-3';
+                const colorClass = badgeColors[gIdx % badgeColors.length];
+
+                const membersHtml = grp.members.map((m, mIdx) => {
+                    const isSwapSelected = groupingState.swapSource &&
+                        groupingState.swapSource.groupIdx === gIdx &&
+                        groupingState.swapSource.memberIdx === mIdx;
+                    const isLeader = grp.leaderId === m.id;
+
+                    return `
+                        <div onclick="handleGroupMemberClick(${gIdx}, ${mIdx})"
+                             class="flex items-center justify-between px-3 py-2 rounded-2xl border-2 transition cursor-pointer ${isSwapSelected ? 'border-amber-400 bg-amber-50 scale-[1.02]' : 'border-stone-100 bg-stone-50/70 hover:border-sage-300'}">
+                            <div class="flex items-center gap-2 font-extrabold text-sm sm:text-base text-slate-700">
+                                <span class="text-xs font-bold text-slate-400">${String(m.no).padStart(2, '0')}</span>
+                                <span>${m.name}</span>
+                                ${isLeader ? '<span class="text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-extrabold">👑 組長</span>' : ''}
+                            </div>
+                            <button type="button" onclick="setGroupLeader(event, ${gIdx}, '${m.id}')" title="設為組長"
+                                class="text-xs px-2 py-1 rounded-lg font-bold transition ${isLeader ? 'bg-amber-400 text-white' : 'bg-white text-slate-400 hover:text-amber-500 border border-stone-200'}">
+                                👑
+                            </button>
+                        </div>
+                    `;
+                }).join('');
+
+                card.innerHTML = `
+                    <div class="flex items-center justify-between border-b border-stone-100 pb-2.5">
+                        <div class="flex items-center gap-2">
+                            <span class="w-3 h-3 rounded-full ${colorClass}"></span>
+                            <h3 class="font-black text-base sm:text-lg text-slate-800">${grp.name}</h3>
+                        </div>
+                        <span class="text-xs font-extrabold text-slate-500 bg-stone-100 px-2.5 py-1 rounded-full">${grp.members.length} 人</span>
+                    </div>
+                    <div class="flex flex-col gap-2">${membersHtml}</div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function copyGroupsResult() {
+            if (groupingState.groups.length === 0) {
+                showToast('⚠️ 尚未產生分組結果喔！');
+                return;
+            }
+            const cls = getCurrentClass();
+            const lines = [`👥 【${cls.name} 課堂分組名單】`];
+            groupingState.groups.forEach(g => {
+                const membersText = g.members.map(m => {
+                    const crown = g.leaderId === m.id ? '👑' : '';
+                    return `${String(m.no).padStart(2, '0')}${m.name}${crown}`;
+                }).join('、');
+                lines.push(`▸ ${g.name}（${g.members.length}人）：${membersText}`);
+            });
+            copyTextToClipboard(lines.join('\n'), '📋 已複製分組名單！');
+        }
+
+        /* ==========================================================================
+           8. 功能四：名單管理與跨載具同步
+           ========================================================================== */
+        function renderManageView() {
+            const cls = getCurrentClass();
+            const nameInput = document.getElementById('manage-class-name');
+            const rosterArea = document.getElementById('manage-roster-textarea');
+            if (nameInput) nameInput.value = cls.name;
+            if (rosterArea) {
+                rosterArea.value = cls.students.map(s => `${s.no} ${s.name}`).join('\n');
+            }
+        }
+
+        function saveClassRoster() {
+            const cls = getCurrentClass();
+            const newName = document.getElementById('manage-class-name').value.trim();
+            const rawLines = document.getElementById('manage-roster-textarea').value.split('\n');
+
+            if (newName) cls.name = newName;
+
+            const oldByNo = new Map();
+            cls.students.forEach(s => oldByNo.set(s.no, s));
+
+            const parsedStudents = [];
+            rawLines.forEach((line, idx) => {
+                const clean = line.trim();
+                if (!clean) return;
+                const match = clean.match(/^(\d+)[\s,、\t-]+(.+)$/);
+                let no, name;
+                if (match) {
+                    no = parseInt(match[1], 10);
+                    name = match[2].trim();
+                } else {
+                    no = idx + 1;
+                    name = clean;
+                }
+                const existing = oldByNo.get(no);
+                parsedStudents.push({
+                    id: existing ? existing.id : `s_${Date.now()}_${idx}`,
+                    no,
+                    name
+                });
+            });
+
+            if (parsedStudents.length === 0) {
+                showToast('⚠️ 請至少輸入一位學生姓名！');
+                return;
+            }
+
+            cls.students = parsedStudents;
+            saveState();
+            refreshAllViews();
+            showToast(`💾 已儲存「${cls.name}」名單（共 ${parsedStudents.length} 人）`);
+        }
+
+        function addNewClass() {
+            showPromptModal(
+                '新增班級',
+                '請輸入新班級名稱（例如：702班、資優社團）',
+                '702班',
+                (name) => {
+                    const clean = name.trim();
+                    if (!clean) return;
+                    const newCls = createDefaultClassData(clean, 25);
+                    appState.classes.push(newCls);
+                    appState.currentClassId = newCls.id;
+                    saveState();
+                    refreshAllViews();
+                    showToast(`➕ 已建立新班級「${clean}」`);
+                }
+            );
+        }
+
+        function deleteCurrentClass() {
+            if (appState.classes.length <= 1) {
+                showToast('⚠️ 至少需要保留一個班級喔！');
+                return;
+            }
+            const cls = getCurrentClass();
+            showConfirmModal(
+                '刪除班級確認',
+                `確定要永久刪除「${cls.name}」的所有名單與作業紀錄嗎？`,
+                () => {
+                    appState.classes = appState.classes.filter(c => c.id !== cls.id);
+                    appState.currentClassId = appState.classes[0].id;
+                    saveState();
+                    refreshAllViews();
+                    showToast('🗑️ 已刪除該班級');
+                }
+            );
+        }
+
+        function generateSyncCode() {
+            try {
+                const jsonStr = JSON.stringify(appState);
+                const encoded = btoa(unescape(encodeURIComponent(jsonStr)));
+                const box = document.getElementById('sync-code-box');
+                box.value = encoded;
+                copyTextToClipboard(encoded, '📋 已產生並複製「班級同步碼」！');
+            } catch (e) {
+                showToast('⚠️ 產生同步碼失敗');
+            }
+        }
+
+        function importSyncCode() {
+            const raw = document.getElementById('sync-code-box').value.trim();
+            if (!raw) {
+                showToast('⚠️ 請先在文字框貼上同步碼！');
+                return;
+            }
+            try {
+                const decoded = decodeURIComponent(escape(atob(raw)));
+                const parsed = JSON.parse(decoded);
+                if (!parsed || !Array.isArray(parsed.classes) || parsed.classes.length === 0) {
+                    throw new Error('格式不正確');
+                }
+                appState = parsed;
+                saveState();
+                refreshAllViews();
+                showToast('✅ 成功從同步碼還原所有班級資料！');
+            } catch (e) {
+                showToast('❌ 同步碼格式無效，請確認是否完整複製');
+            }
+        }
+
+        function exportJsonBackup() {
+            const dataStr = JSON.stringify(appState, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const today = new Date().toISOString().slice(0, 10);
+            a.href = url;
+            a.download = `班級小管家備份_${today}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('📤 已下載 JSON 備份檔');
+        }
+
+        function importJsonBackup(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (!parsed || !Array.isArray(parsed.classes)) throw new Error('無效格式');
+                    appState = parsed;
+                    saveState();
+                    refreshAllViews();
+                    showToast('📥 已成功匯入備份檔案！');
+                } catch (err) {
+                    showToast('❌ 檔案格式錯誤，無法匯入');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        /* ==========================================================================
+           9. 通用 UI 工具：分頁切換、自訂彈窗、剪貼簿與彩帶特效
+           ========================================================================== */
+        function switchTab(tabName) {
+            ['home', 'homework', 'summary', 'lottery', 'groups', 'manage'].forEach(t => {
+                const view = document.getElementById(`view-${t}`);
+                const deskBtn = document.getElementById(`tab-btn-${t}`);
+                const mobBtn = document.getElementById(`mob-tab-${t}`);
+                const isActive = t === tabName;
+
+                if (view) view.classList.toggle('hidden', !isActive);
+                if (deskBtn) {
+                    deskBtn.className = isActive
+                        ? 'px-3.5 py-2 rounded-xl text-sm font-extrabold transition bg-white text-sage-700 shadow-xs cursor-pointer whitespace-nowrap'
+                        : 'px-3.5 py-2 rounded-xl text-sm font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer whitespace-nowrap';
+                }
+                if (mobBtn) {
+                    mobBtn.className = isActive
+                        ? 'flex flex-col items-center justify-center py-1.5 text-sage-600 font-extrabold cursor-pointer'
+                        : 'flex flex-col items-center justify-center py-1.5 text-slate-400 font-bold hover:text-slate-600 cursor-pointer';
+                }
+            });
+
+            if (tabName === 'home') renderHomeView();
+            if (tabName === 'homework') renderHomeworkView();
+            if (tabName === 'summary') renderSummaryView();
+            if (tabName === 'lottery') renderLotteryView();
+            if (tabName === 'groups') renderGroupsView();
+            if (tabName === 'manage') renderManageView();
+        }
+
+        function refreshAllViews() {
+            const classSelector = document.getElementById('class-selector');
+            if (classSelector) {
+                classSelector.innerHTML = '';
+                appState.classes.forEach(c => {
+                    const opt = document.createElement('option');
+                    opt.value = c.id;
+                    opt.textContent = `🏫 ${c.name}`;
+                    if (c.id === appState.currentClassId) opt.selected = true;
+                    classSelector.appendChild(opt);
+                });
+            }
+
+            renderHomeView();
+            renderHomeworkView();
+            renderSummaryView();
+            renderLotteryView();
+            renderGroupsView();
+            renderManageView();
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            if (!toast) return;
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0', 'translate-y-[-10px]');
+            clearTimeout(toast._timer);
+            toast._timer = setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-[-10px]');
+            }, 2400);
+        }
+
+        function copyTextToClipboard(text, successMsg) {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast(successMsg || '📋 已複製到剪貼簿！');
+            } catch (e) {
+                showToast('⚠️ 複製失敗，請手動選取複製');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        function showPromptModal(title, desc, defaultVal, onConfirm) {
+            const modal = document.getElementById('custom-modal');
+            const box = document.getElementById('modal-box');
+            box.innerHTML = `
+                <h3 class="text-lg font-black text-slate-800 mb-1">${title}</h3>
+                <p class="text-sm font-bold text-slate-500 mb-3">${desc}</p>
+                <input id="modal-prompt-input" type="text" value="${defaultVal}"
+                    class="w-full px-3.5 py-2.5 rounded-2xl border-2 border-sage-200 focus:border-sage-500 focus:outline-none font-bold text-slate-800 mb-4">
+                <div class="flex justify-end gap-2">
+                    <button id="modal-cancel-btn" type="button" class="px-4 py-2 rounded-xl bg-stone-100 text-slate-600 font-bold text-sm hover:bg-stone-200 cursor-pointer">取消</button>
+                    <button id="modal-ok-btn" type="button" class="px-5 py-2 rounded-xl bg-sage-600 text-white font-extrabold text-sm hover:bg-sage-700 cursor-pointer">確定</button>
+                </div>
+            `;
+            modal.classList.remove('hidden');
+            const input = document.getElementById('modal-prompt-input');
+            input.focus();
+            input.select();
+
+            const close = () => modal.classList.add('hidden');
+            document.getElementById('modal-cancel-btn').onclick = close;
+            document.getElementById('modal-ok-btn').onclick = () => {
+                const val = input.value;
+                close();
+                onConfirm(val);
+            };
+            input.onkeydown = (e) => {
+                if (e.key === 'Enter') document.getElementById('modal-ok-btn').click();
+            };
+        }
+
+        function showConfirmModal(title, desc, onConfirm) {
+            const modal = document.getElementById('custom-modal');
+            const box = document.getElementById('modal-box');
+            box.innerHTML = `
+                <h3 class="text-lg font-black text-slate-800 mb-1">${title}</h3>
+                <p class="text-sm font-bold text-slate-600 mb-5">${desc}</p>
+                <div class="flex justify-end gap-2">
+                    <button id="modal-cancel-btn" type="button" class="px-4 py-2 rounded-xl bg-stone-100 text-slate-600 font-bold text-sm hover:bg-stone-200 cursor-pointer">取消</button>
+                    <button id="modal-ok-btn" type="button" class="px-5 py-2 rounded-xl bg-rose-500 text-white font-extrabold text-sm hover:bg-rose-600 cursor-pointer">確定執行</button>
+                </div>
+            `;
+            modal.classList.remove('hidden');
+            const close = () => modal.classList.add('hidden');
+            document.getElementById('modal-cancel-btn').onclick = close;
+            document.getElementById('modal-ok-btn').onclick = () => {
+                close();
+                onConfirm();
+            };
+        }
+
+        function launchConfetti() {
+            const canvas = document.getElementById('confetti-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            const colors = ['#F59E0B', '#10B981', '#3B82F6', '#F43F5E', '#8B5CF6'];
+            const pieces = Array.from({ length: 70 }, () => ({
+                x: Math.random() * canvas.width,
+                y: -20 - Math.random() * 100,
+                w: 8 + Math.random() * 6,
+                h: 6 + Math.random() * 6,
+                color: colors[Math.floor(Math.random() * colors.length)],
+                vy: 3 + Math.random() * 4,
+                vx: -2 + Math.random() * 4,
+                rot: Math.random() * 360,
+                vRot: -5 + Math.random() * 10
+            }));
+
+            let frames = 0;
+            function step() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                pieces.forEach(p => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.rot += p.vRot;
+                    ctx.save();
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate((p.rot * Math.PI) / 180);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                    ctx.restore();
+                });
+                frames++;
+                if (frames < 110) {
+                    requestAnimationFrame(step);
+                } else {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                }
+            }
+            requestAnimationFrame(step);
+        }
+
+        /* ==========================================================================
+           10. 明確掛載全域操作函式與應用程式啟動初始化
+           ========================================================================== */
+        window.switchTab = switchTab;
+        window.switchClass = switchClass;
+        window.openInstallModal = openInstallModal;
+        window.closeInstallModal = closeInstallModal;
+        window.switchHomework = switchHomework;
+        window.addNewHomework = addNewHomework;
+        window.renameCurrentHomework = renameCurrentHomework;
+        window.deleteCurrentHomework = deleteCurrentHomework;
+        window.setHwFilter = setHwFilter;
+        window.batchSetHwStatus = batchSetHwStatus;
+        window.copyHwListByType = copyHwListByType;
+        window.cycleStudentHwStatus = cycleStudentHwStatus;
+        window.setSummaryFilter = setSummaryFilter;
+        window.setSummarySort = setSummarySort;
+        window.jumpToHomeworkFromSummary = jumpToHomeworkFromSummary;
+        window.copySummaryReport = copySummaryReport;
+        window.setLotteryMode = setLotteryMode;
+        window.setLotteryCount = setLotteryCount;
+        window.renderLotteryView = renderLotteryView;
+        window.startLotteryDraw = startLotteryDraw;
+        window.resetLotteryHistory = resetLotteryHistory;
+        window.setGroupMode = setGroupMode;
+        window.adjustGroupInput = adjustGroupInput;
+        window.generateGroups = generateGroups;
+        window.assignRandomLeaders = assignRandomLeaders;
+        window.copyGroupsResult = copyGroupsResult;
+        window.handleGroupMemberClick = handleGroupMemberClick;
+        window.setGroupLeader = setGroupLeader;
+        window.addNewClass = addNewClass;
+        window.deleteCurrentClass = deleteCurrentClass;
+        window.saveClassRoster = saveClassRoster;
+        window.exportJsonBackup = exportJsonBackup;
+        window.importJsonBackup = importJsonBackup;
+        window.generateSyncCode = generateSyncCode;
+        window.importSyncCode = importSyncCode;
+        window.showToast = showToast;
+
+        function bootstrapApp() {
+            initPWASupport();
+            loadState();
+            refreshAllViews();
+        }
+
+        if (document.readyState === 'loading') {
+            window.addEventListener('DOMContentLoaded', bootstrapApp);
+        } else {
+            bootstrapApp();
+        }
+    </script>
+</body>
+</html>
