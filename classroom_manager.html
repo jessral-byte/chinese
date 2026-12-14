@@ -987,25 +987,66 @@
             return 'unsubmitted';
         }
 
+        function sanitizeAppState(rawState) {
+            if (!rawState || !Array.isArray(rawState.classes) || rawState.classes.length === 0) {
+                const defaultCls = createDefaultClassData('701班', 30);
+                return {
+                    currentClassId: defaultCls.id,
+                    hwFilter: 'all',
+                    classes: [defaultCls]
+                };
+            }
+            rawState.classes.forEach((cls, cIdx) => {
+                if (!cls.id) cls.id = `cls_auto_${cIdx}_${Date.now()}`;
+                if (!cls.name) cls.name = `${701 + cIdx}班`;
+                if (!Array.isArray(cls.students) || cls.students.length === 0) {
+                    cls.students = Array.from({ length: 30 }, (_, idx) => ({
+                        id: `stu_${cls.id}_${idx + 1}`,
+                        no: idx + 1,
+                        name: SAMPLE_NAMES[idx % SAMPLE_NAMES.length]
+                    }));
+                }
+                if (!Array.isArray(cls.homeworks) || cls.homeworks.length === 0) {
+                    const hwId = 'hw_' + Date.now() + '_' + cIdx;
+                    const records = {};
+                    cls.students.forEach(s => { records[s.id] = 'unsubmitted'; });
+                    cls.homeworks = [{
+                        id: hwId,
+                        title: '預設作業',
+                        createdAt: Date.now(),
+                        records
+                    }];
+                }
+                cls.homeworks.forEach((hw, hIdx) => {
+                    if (!hw.id) hw.id = `hw_auto_${hIdx}_${Date.now()}`;
+                    if (!hw.title) hw.title = `作業 ${hIdx + 1}`;
+                    if (!hw.records || typeof hw.records !== 'object') hw.records = {};
+                });
+                if (!cls.currentHwId || !cls.homeworks.some(h => h.id === cls.currentHwId)) {
+                    cls.currentHwId = cls.homeworks[0].id;
+                }
+            });
+            if (!rawState.currentClassId || !rawState.classes.some(c => c.id === rawState.currentClassId)) {
+                rawState.currentClassId = rawState.classes[0].id;
+            }
+            if (!rawState.hwFilter) rawState.hwFilter = 'all';
+            return rawState;
+        }
+
         function loadState() {
             try {
                 const saved = localStorage.getItem(STORAGE_KEY);
                 if (saved) {
                     const parsed = JSON.parse(saved);
                     if (parsed && Array.isArray(parsed.classes) && parsed.classes.length > 0) {
-                        appState = parsed;
+                        appState = sanitizeAppState(parsed);
                         return;
                     }
                 }
             } catch (e) {
                 console.warn('讀取本機資料失敗，載入預設班級', e);
             }
-            const defaultCls = createDefaultClassData('701班', 30);
-            appState = {
-                currentClassId: defaultCls.id,
-                hwFilter: 'all',
-                classes: [defaultCls]
-            };
+            appState = sanitizeAppState(null);
             saveState();
         }
 
@@ -1027,7 +1068,7 @@
         window.applyRemoteState = function (remoteState) {
             const keepClassId = appState.currentClassId;
             const keepFilter = appState.hwFilter;
-            appState = remoteState;
+            appState = sanitizeAppState(remoteState);
             if (appState.classes.some(c => c.id === keepClassId)) {
                 appState.currentClassId = keepClassId;
             }
