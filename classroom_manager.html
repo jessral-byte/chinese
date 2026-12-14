@@ -144,7 +144,10 @@
 
             <!-- 桌面版功能分頁切換 -->
             <nav class="hidden md:flex items-center bg-stone-100 p-1 rounded-2xl gap-1">
-                <button onclick="switchTab('homework')" id="tab-btn-homework" class="px-4 py-2 rounded-xl text-sm font-extrabold transition bg-white text-sage-700 shadow-xs cursor-pointer">
+                <button onclick="switchTab('home')" id="tab-btn-home" class="px-4 py-2 rounded-xl text-sm font-extrabold transition bg-white text-sage-700 shadow-xs cursor-pointer">
+                    🏫 班級名單
+                </button>
+                <button onclick="switchTab('homework')" id="tab-btn-homework" class="px-4 py-2 rounded-xl text-sm font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer">
                     📝 作業登記
                 </button>
                 <button onclick="switchTab('lottery')" id="tab-btn-lottery" class="px-4 py-2 rounded-xl text-sm font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer">
@@ -154,7 +157,7 @@
                     👥 智慧分組
                 </button>
                 <button onclick="switchTab('manage')" id="tab-btn-manage" class="px-4 py-2 rounded-xl text-sm font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer">
-                    📋 名單與同步
+                    ⚙️ 設定與同步
                 </button>
             </nav>
 
@@ -174,53 +177,50 @@
     <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 pt-4 sm:pt-6">
 
         <!-- =====================================================================
-             分頁 1：作業登記
+             分頁 0：班級總覽與學生名單（預設首頁）
              ===================================================================== -->
-        <section id="view-homework" class="space-y-4">
-            <!-- 作業控制卡片 -->
+        <section id="view-home" class="space-y-4">
+            <!-- 班級選擇與快速功能入口卡片 -->
             <div class="bg-white rounded-3xl p-4 sm:p-5 shadow-xs border border-stone-200/80 space-y-4">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div class="flex items-center gap-2 flex-1 min-w-0">
-                        <span class="text-xl shrink-0">📚</span>
-                        <select id="hw-selector" onchange="switchHomework(this.value)" class="flex-1 min-w-0 bg-stone-50 border-2 border-stone-200 rounded-2xl px-3.5 py-2 text-base sm:text-lg font-extrabold text-slate-800 focus:outline-none focus:border-sage-500 cursor-pointer">
-                        </select>
+                    <div>
+                        <h2 class="text-lg sm:text-xl font-black text-slate-800 flex items-center gap-2">
+                            <span>🏫</span>
+                            <span id="home-class-title">701班 學生名單</span>
+                            <span id="home-student-count" class="text-xs sm:text-sm font-extrabold px-2.5 py-0.5 rounded-full bg-sage-50 text-sage-700 border border-sage-200">30 人</span>
+                        </h2>
+                        <p class="text-xs text-slate-400 font-bold mt-1">請選擇任教班級，或點擊下方功能開始課堂管理</p>
                     </div>
-                    <div class="flex items-center gap-2 shrink-0">
-                        <button onclick="addNewHomework()" class="px-3.5 py-2 rounded-xl bg-sage-600 hover:bg-sage-700 text-white font-extrabold text-xs sm:text-sm shadow-xs transition cursor-pointer">
-                            ➕ 新增作業
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button onclick="switchTab('homework')" class="px-3.5 py-2 rounded-xl bg-sage-600 hover:bg-sage-700 text-white font-extrabold text-xs sm:text-sm shadow-xs transition cursor-pointer">
+                            📝 進入作業登記
                         </button>
-                        <button onclick="renameCurrentHomework()" class="px-3 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-slate-700 font-bold text-xs sm:text-sm transition cursor-pointer">
-                            ✏️ 改名
+                        <button onclick="switchTab('lottery')" class="px-3.5 py-2 rounded-xl bg-amberwarm-100 hover:bg-amberwarm-400/30 text-amber-800 font-extrabold text-xs sm:text-sm transition cursor-pointer">
+                            🎰 幸運抽籤
                         </button>
-                        <button onclick="deleteCurrentHomework()" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs sm:text-sm transition cursor-pointer">
-                            🗑️
+                        <button onclick="switchTab('groups')" class="px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 font-extrabold text-xs sm:text-sm transition cursor-pointer">
+                            👥 智慧分組
+                        </button>
+                        <button onclick="switchTab('manage')" class="px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-slate-700 font-bold text-xs sm:text-sm transition cursor-pointer">
+                            ✏️ 編輯名單
                         </button>
                     </div>
                 </div>
 
-                <!-- 統計進度條 -->
-                <div class="bg-stone-50/80 rounded-2xl p-3 border border-stone-100 space-y-2">
-                    <div class="flex items-center justify-between text-xs sm:text-sm font-extrabold">
-                        <span class="text-slate-600">應交人數：<strong id="stat-expected" class="text-slate-900">0</strong> 人</span>
-                        <span class="text-sage-700">已繳＋完成率：<strong id="stat-rate" class="text-base sm:text-lg">0%</strong></span>
-                    </div>
-                    <div class="w-full h-3 bg-stone-200/80 rounded-full overflow-hidden flex">
-                        <div id="bar-completed" class="bg-[#10B981] h-full transition-all duration-300" style="width: 0%"></div>
-                        <div id="bar-submitted" class="bg-[#3B82F6] h-full transition-all duration-300" style="width: 0%"></div>
-                        <div id="bar-correction" class="bg-[#F59E0B] h-full transition-all duration-300" style="width: 0%"></div>
-                    </div>
+                <!-- 快速班級切換膠囊列 -->
+                <div id="home-class-pills" class="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-100">
                 </div>
+            </div>
 
-                <!-- 5 種狀態統計篩選膠囊 -->
-                <div class="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                    <button id="filter-btn-all" onclick="setHwFilter('all')" type="button">
-                        <span>全部</span>
-                        <span id="cnt-all">0</span>
-                    </button>
-                    <button id="filter-btn-unsubmitted" onclick="setHwFilter('unsubmitted')" type="button">
-                        <span>❌ 未交</span>
-                        <span id="cnt-unsubmitted">0</span>
-                    </button>
+            <!-- 純淨全班學生名單網格（不含任何缺交作業狀態） -->
+            <div id="home-roster-grid" class="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-2.5 sm:gap-3">
+            </div>
+        </section>
+
+        <!-- =====================================================================
+             分頁 1：作業登記
+             ===================================================================== -->
+        <section id="view-homework" class="hidden space-y-4">
                     <button id="filter-btn-submitted" onclick="setHwFilter('submitted')" type="button">
                         <span>📥 已交</span>
                         <span id="cnt-submitted">0</span>
@@ -492,8 +492,12 @@
 
     <!-- 手機版底部固定原生導覽列 -->
     <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-stone-200/80 shadow-xs safe-bottom-bar">
-        <div class="grid grid-cols-4 h-14">
-            <button id="mob-tab-homework" onclick="switchTab('homework')" type="button" class="flex flex-col items-center justify-center py-1.5 text-sage-600 font-extrabold cursor-pointer">
+        <div class="grid grid-cols-5 h-14">
+            <button id="mob-tab-home" onclick="switchTab('home')" type="button" class="flex flex-col items-center justify-center py-1.5 text-sage-600 font-extrabold cursor-pointer">
+                <span class="text-lg leading-none">🏫</span>
+                <span class="text-[11px] mt-0.5">名單</span>
+            </button>
+            <button id="mob-tab-homework" onclick="switchTab('homework')" type="button" class="flex flex-col items-center justify-center py-1.5 text-slate-400 font-bold hover:text-slate-600 cursor-pointer">
                 <span class="text-lg leading-none">📝</span>
                 <span class="text-[11px] mt-0.5">作業</span>
             </button>
@@ -506,8 +510,8 @@
                 <span class="text-[11px] mt-0.5">分組</span>
             </button>
             <button id="mob-tab-manage" onclick="switchTab('manage')" type="button" class="flex flex-col items-center justify-center py-1.5 text-slate-400 font-bold hover:text-slate-600 cursor-pointer">
-                <span class="text-lg leading-none">📋</span>
-                <span class="text-[11px] mt-0.5">名單/同步</span>
+                <span class="text-lg leading-none">⚙️</span>
+                <span class="text-[11px] mt-0.5">設定/同步</span>
             </button>
         </div>
     </nav>
@@ -1080,8 +1084,61 @@
         }
 
         /* ==========================================================================
-           5. 功能一：作業登記渲染與操作邏輯
+           5. 功能零 & 功能一：班級名單首頁與作業登記渲染
            ========================================================================== */
+        function renderHomeView() {
+            const cls = getCurrentClass();
+            if (!cls) return;
+
+            const titleEl = document.getElementById('home-class-title');
+            const countEl = document.getElementById('home-student-count');
+            if (titleEl) titleEl.textContent = `${cls.name} 學生名單`;
+            if (countEl) countEl.textContent = `${cls.students.length} 人`;
+
+            // 渲染快速班級切換按鈕列
+            const pillsWrap = document.getElementById('home-class-pills');
+            if (pillsWrap) {
+                pillsWrap.innerHTML = '';
+                appState.classes.forEach(c => {
+                    const isSelected = c.id === cls.id;
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.onclick = () => switchClass(c.id);
+                    btn.className = isSelected
+                        ? 'px-3.5 py-1.5 rounded-2xl bg-sage-600 text-white font-extrabold text-xs sm:text-sm shadow-xs transition cursor-pointer'
+                        : 'px-3.5 py-1.5 rounded-2xl bg-stone-100 hover:bg-stone-200 text-slate-600 font-bold text-xs sm:text-sm transition cursor-pointer';
+                    btn.textContent = `🏫 ${c.name} (${c.students.length}人)`;
+                    pillsWrap.appendChild(btn);
+                });
+
+                const addBtn = document.createElement('button');
+                addBtn.type = 'button';
+                addBtn.onclick = () => addNewClass();
+                addBtn.className = 'px-3 py-1.5 rounded-2xl border-2 border-dashed border-sage-300 hover:border-sage-500 text-sage-700 font-extrabold text-xs sm:text-sm transition cursor-pointer';
+                addBtn.textContent = '➕ 新增班級';
+                pillsWrap.appendChild(addBtn);
+            }
+
+            // 渲染純淨學生座號與姓名卡片（無作業紅綠狀態）
+            const rosterGrid = document.getElementById('home-roster-grid');
+            if (!rosterGrid) return;
+            rosterGrid.innerHTML = '';
+
+            cls.students.forEach(stu => {
+                const card = document.createElement('div');
+                card.className = 'bg-white rounded-2xl p-3 sm:p-4 border-2 border-stone-200/80 hover:border-sage-400 shadow-xs flex flex-col items-center justify-center text-center transition';
+                card.innerHTML = `
+                    <span class="text-xs font-extrabold text-sage-600 bg-sage-50 px-2.5 py-0.5 rounded-full mb-1.5">
+                        ${String(stu.no).padStart(2, '0')} 號
+                    </span>
+                    <div class="text-base sm:text-xl font-black tracking-wide text-slate-800 truncate w-full">
+                        ${stu.name}
+                    </div>
+                `;
+                rosterGrid.appendChild(card);
+            });
+        }
+
         function setHwFilter(filterKey) {
             appState.hwFilter = filterKey;
             saveState();
@@ -1887,7 +1944,7 @@
            9. 通用 UI 工具：分頁切換、自訂彈窗、剪貼簿與彩帶特效
            ========================================================================== */
         function switchTab(tabName) {
-            ['homework', 'lottery', 'groups', 'manage'].forEach(t => {
+            ['home', 'homework', 'lottery', 'groups', 'manage'].forEach(t => {
                 const view = document.getElementById(`view-${t}`);
                 const deskBtn = document.getElementById(`tab-btn-${t}`);
                 const mobBtn = document.getElementById(`mob-tab-${t}`);
@@ -1906,6 +1963,8 @@
                 }
             });
 
+            if (tabName === 'home') renderHomeView();
+            if (tabName === 'homework') renderHomeworkView();
             if (tabName === 'lottery') renderLotteryView();
             if (tabName === 'groups') renderGroupsView();
             if (tabName === 'manage') renderManageView();
@@ -1922,6 +1981,7 @@
                 classSelector.appendChild(opt);
             });
 
+            renderHomeView();
             renderHomeworkView();
             renderLotteryView();
             renderGroupsView();
@@ -1988,74 +2048,4 @@
             const modal = document.getElementById('custom-modal');
             const box = document.getElementById('modal-box');
             box.innerHTML = `
-                <h3 class="text-lg font-black text-slate-800 mb-1">${title}</h3>
-                <p class="text-sm font-bold text-slate-600 mb-5">${desc}</p>
-                <div class="flex justify-end gap-2">
-                    <button id="modal-cancel-btn" type="button" class="px-4 py-2 rounded-xl bg-stone-100 text-slate-600 font-bold text-sm hover:bg-stone-200 cursor-pointer">取消</button>
-                    <button id="modal-ok-btn" type="button" class="px-5 py-2 rounded-xl bg-rose-500 text-white font-extrabold text-sm hover:bg-rose-600 cursor-pointer">確定執行</button>
-                </div>
-            `;
-            modal.classList.remove('hidden');
-            const close = () => modal.classList.add('hidden');
-            document.getElementById('modal-cancel-btn').onclick = close;
-            document.getElementById('modal-ok-btn').onclick = () => {
-                close();
-                onConfirm();
-            };
-        }
-
-        function launchConfetti() {
-            const canvas = document.getElementById('confetti-canvas');
-            if (!canvas) return;
-            const ctx = canvas.getContext('2d');
-            canvas.width = window.innerWidth;
-            canvas.height = window.innerHeight;
-
-            const colors = ['#F59E0B', '#10B981', '#3B82F6', '#F43F5E', '#8B5CF6'];
-            const pieces = Array.from({ length: 70 }, () => ({
-                x: Math.random() * canvas.width,
-                y: -20 - Math.random() * 100,
-                w: 8 + Math.random() * 6,
-                h: 6 + Math.random() * 6,
-                color: colors[Math.floor(Math.random() * colors.length)],
-                vy: 3 + Math.random() * 4,
-                vx: -2 + Math.random() * 4,
-                rot: Math.random() * 360,
-                vRot: -5 + Math.random() * 10
-            }));
-
-            let frames = 0;
-            function step() {
-                ctx.clearRect(0, 0, canvas.width, canvas.height);
-                pieces.forEach(p => {
-                    p.x += p.vx;
-                    p.y += p.vy;
-                    p.rot += p.vRot;
-                    ctx.save();
-                    ctx.translate(p.x, p.y);
-                    ctx.rotate((p.rot * Math.PI) / 180);
-                    ctx.fillStyle = p.color;
-                    ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
-                    ctx.restore();
-                });
-                frames++;
-                if (frames < 110) {
-                    requestAnimationFrame(step);
-                } else {
-                    ctx.clearRect(0, 0, canvas.width, canvas.height);
-                }
-            }
-            requestAnimationFrame(step);
-        }
-
-        /* ==========================================================================
-           10. 應用程式啟動初始化
-           ========================================================================== */
-        window.addEventListener('DOMContentLoaded', () => {
-            initPWASupport();
-            loadState();
-            refreshAllViews();
-        });
-    </script>
-</body>
-</html>
+                <h3 class="text-lg font-black text
