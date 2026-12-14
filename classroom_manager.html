@@ -221,6 +221,51 @@
              分頁 1：作業登記
              ===================================================================== -->
         <section id="view-homework" class="hidden space-y-4">
+            <!-- 作業項目選擇與進度統計卡片 -->
+            <div class="bg-white rounded-3xl p-4 sm:p-5 shadow-xs border border-stone-200/80 space-y-4">
+                <!-- 作業項目下拉選單與新增/改名/刪除按鈕 -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div class="flex items-center gap-2 flex-1 min-w-0">
+                        <span class="text-xl shrink-0">📚</span>
+                        <select id="hw-selector" onchange="switchHomework(this.value)" class="flex-1 min-w-0 bg-stone-50 border-2 border-stone-200 text-slate-800 font-black text-base sm:text-lg rounded-2xl px-3.5 py-2 focus:outline-none focus:border-sage-500 cursor-pointer truncate">
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button onclick="addNewHomework()" class="px-3.5 py-2 rounded-xl bg-sage-600 hover:bg-sage-700 text-white font-extrabold text-xs sm:text-sm shadow-xs transition cursor-pointer">
+                            ➕ 新增作業
+                        </button>
+                        <button onclick="renameCurrentHomework()" class="px-3 py-2 rounded-xl bg-amberwarm-100 hover:bg-amberwarm-400/30 text-amber-800 font-extrabold text-xs sm:text-sm transition cursor-pointer">
+                            ✏️ 改名
+                        </button>
+                        <button onclick="deleteCurrentHomework()" title="刪除作業" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs sm:text-sm transition cursor-pointer">
+                            🗑️
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 應交人數、完成率與三色進度條 -->
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between text-xs sm:text-sm font-extrabold text-slate-600">
+                        <span>應交人數：<strong id="stat-expected" class="text-slate-800">30</strong> 人</span>
+                        <span>已繳＋完成率：<strong id="stat-rate" class="text-sage-700 text-base">0%</strong></span>
+                    </div>
+                    <div class="w-full h-3 bg-stone-100 rounded-full overflow-hidden flex">
+                        <div id="bar-completed" class="bg-[#10B981] h-full transition-all duration-300" style="width: 0%"></div>
+                        <div id="bar-submitted" class="bg-[#3B82F6] h-full transition-all duration-300" style="width: 0%"></div>
+                        <div id="bar-correction" class="bg-[#F59E0B] h-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- 六大狀態篩選膠囊列 -->
+                <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 sm:gap-2">
+                    <button id="filter-btn-all" onclick="setHwFilter('all')" type="button">
+                        <span>全部</span>
+                        <span id="cnt-all">30</span>
+                    </button>
+                    <button id="filter-btn-unsubmitted" onclick="setHwFilter('unsubmitted')" type="button">
+                        <span>❌ 未交</span>
+                        <span id="cnt-unsubmitted">0</span>
+                    </button>
                     <button id="filter-btn-submitted" onclick="setHwFilter('submitted')" type="button">
                         <span>📥 已交</span>
                         <span id="cnt-submitted">0</span>
@@ -979,8 +1024,11 @@
                 ctx.fillText('🎒', 256, 272);
 
                 const iconDataUrl = iconCanvas.toDataURL('image/png');
-                document.getElementById('apple-touch-icon').href = iconDataUrl;
-                document.getElementById('favicon-link').href = iconDataUrl;
+                const appleIcon = document.getElementById('apple-touch-icon');
+                const favIcon = document.getElementById('favicon-link');
+                const manifestEl = document.getElementById('pwa-manifest');
+                if (appleIcon) appleIcon.href = iconDataUrl;
+                if (favIcon) favIcon.href = iconDataUrl;
 
                 const manifestObj = {
                     name: '班級小管家｜作業登記・抽籤・分組',
@@ -992,7 +1040,7 @@
                     icons: [{ src: iconDataUrl, sizes: '512x512', type: 'image/png' }]
                 };
                 const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/json' });
-                document.getElementById('pwa-manifest').href = URL.createObjectURL(manifestBlob);
+                if (manifestEl) manifestEl.href = URL.createObjectURL(manifestBlob);
             } catch (e) {
                 console.warn('PWA 圖示初始化略過', e);
             }
@@ -1151,14 +1199,16 @@
             if (!cls || !hw) return;
 
             const hwSelector = document.getElementById('hw-selector');
-            hwSelector.innerHTML = '';
-            cls.homeworks.forEach(item => {
-                const opt = document.createElement('option');
-                opt.value = item.id;
-                opt.textContent = item.title;
-                if (item.id === hw.id) opt.selected = true;
-                hwSelector.appendChild(opt);
-            });
+            if (hwSelector) {
+                hwSelector.innerHTML = '';
+                cls.homeworks.forEach(item => {
+                    const opt = document.createElement('option');
+                    opt.value = item.id;
+                    opt.textContent = item.title;
+                    if (item.id === hw.id) opt.selected = true;
+                    hwSelector.appendChild(opt);
+                });
+            }
 
             const counts = {
                 all: cls.students.length,
@@ -1183,13 +1233,18 @@
             const passed = counts.submitted + counts.completed;
             const rate = expected > 0 ? Math.round((passed / expected) * 100) : 0;
 
-            document.getElementById('stat-expected').textContent = expected;
-            document.getElementById('stat-rate').textContent = `${rate}%`;
+            const statExpected = document.getElementById('stat-expected');
+            const statRate = document.getElementById('stat-rate');
+            if (statExpected) statExpected.textContent = expected;
+            if (statRate) statRate.textContent = `${rate}%`;
 
             const totalForBar = expected > 0 ? expected : 1;
-            document.getElementById('bar-completed').style.width = `${(counts.completed / totalForBar) * 100}%`;
-            document.getElementById('bar-submitted').style.width = `${(counts.submitted / totalForBar) * 100}%`;
-            document.getElementById('bar-correction').style.width = `${(counts.correction / totalForBar) * 100}%`;
+            const barComp = document.getElementById('bar-completed');
+            const barSub = document.getElementById('bar-submitted');
+            const barCorr = document.getElementById('bar-correction');
+            if (barComp) barComp.style.width = `${(counts.completed / totalForBar) * 100}%`;
+            if (barSub) barSub.style.width = `${(counts.submitted / totalForBar) * 100}%`;
+            if (barCorr) barCorr.style.width = `${(counts.correction / totalForBar) * 100}%`;
 
             const filterStyles = {
                 all: { active: 'bg-slate-800 text-white border-slate-800 shadow-xs', inactive: 'bg-stone-100 text-slate-600 border-stone-200 hover:border-slate-400' },
@@ -1208,6 +1263,7 @@
             });
 
             const grid = document.getElementById('hw-student-grid');
+            if (!grid) return;
             grid.innerHTML = '';
 
             const activeFilter = appState.hwFilter || 'all';
@@ -1483,8 +1539,10 @@
         function renderLotteryView() {
             const cls = getCurrentClass();
             const candidates = getLotteryCandidates();
-            document.getElementById('lot-pool-count').textContent = candidates.length;
-            document.getElementById('lot-drawn-count').textContent = lotteryState.drawnHistory.length;
+            const poolEl = document.getElementById('lot-pool-count');
+            const drawnEl = document.getElementById('lot-drawn-count');
+            if (poolEl) poolEl.textContent = candidates.length;
+            if (drawnEl) drawnEl.textContent = lotteryState.drawnHistory.length;
 
             const tagsWrap = document.getElementById('lot-candidate-tags');
             if (!tagsWrap) return;
@@ -1972,14 +2030,16 @@
 
         function refreshAllViews() {
             const classSelector = document.getElementById('class-selector');
-            classSelector.innerHTML = '';
-            appState.classes.forEach(c => {
-                const opt = document.createElement('option');
-                opt.value = c.id;
-                opt.textContent = `🏫 ${c.name}`;
-                if (c.id === appState.currentClassId) opt.selected = true;
-                classSelector.appendChild(opt);
-            });
+            if (classSelector) {
+                classSelector.innerHTML = '';
+                appState.classes.forEach(c => {
+                    const opt = document.createElement('option');
+                    opt.value = c.id;
+                    opt.textContent = `🏫 ${c.name}`;
+                    if (c.id === appState.currentClassId) opt.selected = true;
+                    classSelector.appendChild(opt);
+                });
+            }
 
             renderHomeView();
             renderHomeworkView();
@@ -1990,6 +2050,7 @@
 
         function showToast(msg) {
             const toast = document.getElementById('toast');
+            if (!toast) return;
             toast.textContent = msg;
             toast.classList.remove('opacity-0', 'translate-y-[-10px]');
             clearTimeout(toast._timer);
@@ -2048,4 +2109,74 @@
             const modal = document.getElementById('custom-modal');
             const box = document.getElementById('modal-box');
             box.innerHTML = `
-                <h3 class="text-lg font-black text
+                <h3 class="text-lg font-black text-slate-800 mb-1">${title}</h3>
+                <p class="text-sm font-bold text-slate-600 mb-5">${desc}</p>
+                <div class="flex justify-end gap-2">
+                    <button id="modal-cancel-btn" type="button" class="px-4 py-2 rounded-xl bg-stone-100 text-slate-600 font-bold text-sm hover:bg-stone-200 cursor-pointer">取消</button>
+                    <button id="modal-ok-btn" type="button" class="px-5 py-2 rounded-xl bg-rose-500 text-white font-extrabold text-sm hover:bg-rose-600 cursor-pointer">確定執行</button>
+                </div>
+            `;
+            modal.classList.remove('hidden');
+            const close = () => modal.classList.add('hidden');
+            document.getElementById('modal-cancel-btn').onclick = close;
+            document.getElementById('modal-ok-btn').onclick = () => {
+                close();
+                onConfirm();
+            };
+        }
+
+        function launchConfetti() {
+            const canvas = document.getElementById('confetti-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            const colors = ['#F59E0B', '#10B981', '#3B82F6', '#F43F5E', '#8B5CF6'];
+            const pieces = Array.from({ length: 70 }, () => ({
+                x: Math.random() * canvas.width,
+                y: -20 - Math.random() * 100,
+                w: 8 + Math.random() * 6,
+                h: 6 + Math.random() * 6,
+                color: colors[Math.floor(Math.random() * colors.length)],
+                vy: 3 + Math.random() * 4,
+                vx: -2 + Math.random() * 4,
+                rot: Math.random() * 360,
+                vRot: -5 + Math.random() * 10
+            }));
+
+            let frames = 0;
+            function step() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                pieces.forEach(p => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.rot += p.vRot;
+                    ctx.save();
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate((p.rot * Math.PI) / 180);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                    ctx.restore();
+                });
+                frames++;
+                if (frames < 110) {
+                    requestAnimationFrame(step);
+                } else {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                }
+            }
+            requestAnimationFrame(step);
+        }
+
+        /* ==========================================================================
+           10. 應用程式啟動初始化
+           ========================================================================== */
+        window.addEventListener('DOMContentLoaded', () => {
+            initPWASupport();
+            loadState();
+            refreshAllViews();
+        });
+    </script>
+</body>
+</html>
