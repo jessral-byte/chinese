@@ -256,14 +256,15 @@
                         <span>已繳＋完成率：<strong id="stat-rate" class="text-sage-700 text-base">0%</strong></span>
                     </div>
                     <div class="w-full h-3 bg-stone-100 rounded-full overflow-hidden flex">
+                        <div id="bar-passed" class="bg-[#8B5CF6] h-full transition-all duration-300" style="width: 0%"></div>
                         <div id="bar-completed" class="bg-[#10B981] h-full transition-all duration-300" style="width: 0%"></div>
                         <div id="bar-submitted" class="bg-[#3B82F6] h-full transition-all duration-300" style="width: 0%"></div>
                         <div id="bar-correction" class="bg-[#F59E0B] h-full transition-all duration-300" style="width: 0%"></div>
                     </div>
                 </div>
 
-                <!-- 六大狀態篩選膠囊列 -->
-                <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 sm:gap-2">
+                <!-- 七大狀態篩選膠囊列 -->
+                <div class="grid grid-cols-4 sm:grid-cols-7 gap-1.5 sm:gap-2">
                     <button id="filter-btn-all" onclick="setHwFilter('all')" type="button">
                         <span>全部</span>
                         <span id="cnt-all">30</span>
@@ -283,6 +284,10 @@
                     <button id="filter-btn-completed" onclick="setHwFilter('completed')" type="button">
                         <span>✅ 已完成</span>
                         <span id="cnt-completed">0</span>
+                    </button>
+                    <button id="filter-btn-passed" onclick="setHwFilter('passed')" type="button">
+                        <span>🌟 通過</span>
+                        <span id="cnt-passed">0</span>
                     </button>
                     <button id="filter-btn-absent" onclick="setHwFilter('absent')" type="button">
                         <span>💤 請假</span>
@@ -316,7 +321,7 @@
 
             <!-- 提示說明 -->
             <p class="text-xs text-slate-400 font-bold text-center">
-                💡 點擊學生方塊可依序切換：「未交 ❌ → 已交 📥 → 待訂正 ✏️ → 已完成 ✅ → 請假 💤」
+                💡 直接透過學生卡片下方的下拉式選單選擇作業狀態（也可點擊學生姓名依序切換）
             </p>
 
             <!-- 學生方塊網格 -->
@@ -897,7 +902,7 @@
            ========================================================================== */
         const STORAGE_KEY = 'classroom_manager_v2_data';
 
-        const HW_STATUS_ORDER = ['unsubmitted', 'submitted', 'correction', 'completed', 'absent'];
+        const HW_STATUS_ORDER = ['unsubmitted', 'submitted', 'correction', 'completed', 'passed', 'absent'];
 
         const HW_STATUS_META = {
             unsubmitted: {
@@ -923,6 +928,12 @@
                 icon: '✅',
                 cardStyle: 'bg-[#ECFDF5] border-2 border-[#10B981] text-emerald-950 shadow-xs',
                 badgeStyle: 'bg-[#10B981] text-white'
+            },
+            passed: {
+                label: '通過',
+                icon: '🌟',
+                cardStyle: 'bg-[#F5F3FF] border-2 border-[#8B5CF6] text-violet-950 shadow-xs',
+                badgeStyle: 'bg-[#8B5CF6] text-white'
             },
             absent: {
                 label: '請假',
@@ -1114,6 +1125,7 @@
                     submitted: 523.25,
                     correction: 440,
                     completed: 659.25,
+                    passed: 783.99,
                     absent: 293.66,
                     tick: 600,
                     win: 783.99
@@ -1121,7 +1133,7 @@
 
                 osc.type = type === 'win' ? 'triangle' : 'sine';
                 osc.frequency.setValueAtTime(freqMap[type] || 440, now);
-                if (type === 'completed' || type === 'win') {
+                if (type === 'completed' || type === 'passed' || type === 'win') {
                     osc.frequency.exponentialRampToValueAtTime(1046.5, now + 0.14);
                 }
 
@@ -1348,6 +1360,7 @@
                 submitted: 0,
                 correction: 0,
                 completed: 0,
+                passed: 0,
                 absent: 0
             };
 
@@ -1362,8 +1375,8 @@
             });
 
             const expected = counts.all - counts.absent;
-            const passed = counts.submitted + counts.completed;
-            const rate = expected > 0 ? Math.round((passed / expected) * 100) : 0;
+            const passedTotal = counts.submitted + counts.completed + counts.passed;
+            const rate = expected > 0 ? Math.round((passedTotal / expected) * 100) : 0;
 
             const statExpected = document.getElementById('stat-expected');
             const statRate = document.getElementById('stat-rate');
@@ -1371,9 +1384,11 @@
             if (statRate) statRate.textContent = `${rate}%`;
 
             const totalForBar = expected > 0 ? expected : 1;
+            const barPass = document.getElementById('bar-passed');
             const barComp = document.getElementById('bar-completed');
             const barSub = document.getElementById('bar-submitted');
             const barCorr = document.getElementById('bar-correction');
+            if (barPass) barPass.style.width = `${(counts.passed / totalForBar) * 100}%`;
             if (barComp) barComp.style.width = `${(counts.completed / totalForBar) * 100}%`;
             if (barSub) barSub.style.width = `${(counts.submitted / totalForBar) * 100}%`;
             if (barCorr) barCorr.style.width = `${(counts.correction / totalForBar) * 100}%`;
@@ -1384,6 +1399,7 @@
                 submitted: { active: 'bg-[#3B82F6] text-white border-[#3B82F6] shadow-xs', inactive: 'bg-[#DBEAFE]/60 text-blue-700 border-[#3B82F6]/40 hover:border-[#3B82F6]' },
                 correction: { active: 'bg-[#F59E0B] text-white border-[#F59E0B] shadow-xs', inactive: 'bg-[#FEF3C7]/70 text-amber-800 border-[#F59E0B]/40 hover:border-[#F59E0B]' },
                 completed: { active: 'bg-[#10B981] text-white border-[#10B981] shadow-xs', inactive: 'bg-[#D1FAE5]/70 text-emerald-800 border-[#10B981]/40 hover:border-[#10B981]' },
+                passed: { active: 'bg-[#8B5CF6] text-white border-[#8B5CF6] shadow-xs', inactive: 'bg-[#EDE9FE]/80 text-violet-800 border-[#8B5CF6]/40 hover:border-[#8B5CF6]' },
                 absent: { active: 'bg-[#6B7280] text-white border-[#6B7280] shadow-xs', inactive: 'bg-[#F3F4F6] text-gray-600 border-[#9CA3AF]/40 hover:border-[#9CA3AF]' }
             };
 
@@ -1416,20 +1432,38 @@
             visibleStudents.forEach(stu => {
                 const st = normalizeHwStatus(hw.records[stu.id]);
                 const meta = HW_STATUS_META[st];
-                const card = document.createElement('button');
-                card.type = 'button';
-                card.onclick = () => cycleStudentHwStatus(stu.id);
-                card.className = `student-card rounded-2xl p-2.5 sm:p-3.5 flex flex-col items-center justify-between text-center cursor-pointer ${meta.cardStyle}`;
+                const card = document.createElement('div');
+                card.className = `rounded-2xl p-2.5 sm:p-3 flex flex-col items-center justify-between text-center transition ${meta.cardStyle}`;
+
+                const optionsHtml = HW_STATUS_ORDER.map(key => {
+                    const m = HW_STATUS_META[key];
+                    return `<option value="${key}" ${key === st ? 'selected' : ''}>${m.icon} ${m.label}</option>`;
+                }).join('');
+
                 card.innerHTML = `
-                    <div class="w-full flex items-center justify-between text-xs font-extrabold opacity-80">
-                        <span>${String(stu.no).padStart(2, '0')}</span>
-                        <span>${meta.icon}</span>
-                    </div>
-                    <div class="text-base sm:text-xl font-black tracking-wide my-1.5 truncate w-full">${stu.name}</div>
-                    <span class="text-[11px] sm:text-xs font-extrabold px-2.5 py-0.5 rounded-full ${meta.badgeStyle}">${meta.label}</span>
+                    <button type="button" onclick="cycleStudentHwStatus('${stu.id}')" class="w-full cursor-pointer flex flex-col items-center">
+                        <div class="w-full flex items-center justify-between text-xs font-extrabold opacity-80">
+                            <span>${String(stu.no).padStart(2, '0')}</span>
+                            <span>${meta.icon}</span>
+                        </div>
+                        <div class="text-base sm:text-lg font-black tracking-wide my-1 truncate w-full">${stu.name}</div>
+                    </button>
+                    <select onchange="setStudentHwStatus('${stu.id}', this.value)"
+                        class="w-full mt-1 text-[11px] sm:text-xs font-extrabold px-1.5 py-1 rounded-xl border border-black/10 focus:outline-none cursor-pointer text-center ${meta.badgeStyle}">
+                        ${optionsHtml}
+                    </select>
                 `;
                 grid.appendChild(card);
             });
+        }
+
+        function setStudentHwStatus(studentId, newStatus) {
+            const hw = getCurrentHomework();
+            if (!hw || !HW_STATUS_ORDER.includes(newStatus)) return;
+            hw.records[studentId] = newStatus;
+            playTone(newStatus);
+            saveState();
+            renderHomeworkView();
         }
 
         function batchSetHwStatus(targetStatus) {
@@ -2542,6 +2576,7 @@
         window.batchSetHwStatus = batchSetHwStatus;
         window.copyHwListByType = copyHwListByType;
         window.cycleStudentHwStatus = cycleStudentHwStatus;
+        window.setStudentHwStatus = setStudentHwStatus;
         window.setSummaryFilter = setSummaryFilter;
         window.setSummarySort = setSummarySort;
         window.jumpToHomeworkFromSummary = jumpToHomeworkFromSummary;
