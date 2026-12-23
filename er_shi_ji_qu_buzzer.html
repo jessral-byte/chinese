@@ -7,8 +7,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@700;900&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
-  <!-- PeerJS (免後端 WebRTC 無線搶答) & QRCode.js -->
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <!-- Firebase Cloud Firestore (穩定穿透校園網路無線搶答) & QRCode.js -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
     :root {
@@ -2482,7 +2483,43 @@
     ];
 
     const OPTION_LABELS = ["A", "B", "C", "D"];
-    const PEER_PREFIX = "ershijiqu-room-";
+    // Firebase Cloud Firestore 設定（獨立使用 er_shi_ji_qu_rooms 集合，不影響既有專案資料）
+    const ROOM_COLLECTION = "er_shi_ji_qu_rooms";
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyCYAJyYrXVS6fOR5rLTBnJA7M_zUrk_d-A",
+      authDomain: "class-app-fdce2.firebaseapp.com",
+      projectId: "class-app-fdce2",
+      storageBucket: "class-app-fdce2.firebasestorage.app",
+      messagingSenderId: "193734298802",
+      appId: "1:193734298802:web:4ce44524d1e77c97ab0dab",
+      measurementId: "G-7PK3XM1FW6"
+    };
+
+    const CloudDB = (() => {
+      let db = null;
+      let initError = null;
+      try {
+        if (typeof firebase !== "undefined") {
+          if (!firebase.apps || !firebase.apps.length) {
+            firebase.initializeApp(FIREBASE_CONFIG);
+          }
+          db = firebase.firestore();
+        }
+      } catch (e) {
+        initError = e;
+        db = null;
+      }
+      return {
+        get() { return db; },
+        isReady() { return Boolean(db); },
+        getError() { return initError; },
+        serverTimestamp() {
+          return (typeof firebase !== "undefined" && firebase.firestore && firebase.firestore.FieldValue)
+            ? firebase.firestore.FieldValue.serverTimestamp()
+            : Date.now();
+        }
+      };
+    })();
 
     // =========================================================================
     // 3. 離線 Web Audio API 音效合成器
@@ -2679,7 +2716,9 @@
         document.getElementById(`tab-${m}`).classList.toggle("active", m === mode);
         document.getElementById(`mode-${m}`).classList.toggle("active", m === mode);
       });
-      if (mode !== "host") {
+      if (mode === "host") {
+        HostEngine.ensureInitialized();
+      } else {
         HostEngine.pauseIfRunning();
         SimTablet.close();
       }
@@ -2849,8 +2888,15 @@
 
       let roomCode = String(Math.floor(1000 + Math.random() * 9000));
       let customBaseUrl = localStorage.getItem("ershijiqu_custom_url") || "";
-      let peer = null;
-      let connections = new Map();
+      let initialized = false;
+      let roomDocRef = null;
+      let unsubClients = null;
+      let unsubEvents = null;
+      let connectedClients = new Map();
+      let processedEventIds = new Set();
+      let cloudConnected = false;
+      let roundNonce = 1;
+      let nameSyncTimer = null;
       let timerInterval = null;
 
       let state = {
@@ -2919,65 +2965,77 @@
         renderQRCodeSafe("modal-qr-box", url);
       }
 
-      function initPeerHost() {
+      function cleanupCloudHost() {
+        if (unsubClients) { try { unsubClients(); } catch (e) {} unsubClients = null; }
+        if (unsubEvents) { try { unsubEvents(); } catch (e) {} unsubEvents = null; }
+        connectedClients.clear();
+        processedEventIds.clear();
+        cloudConnected = false;
+      }
+
+      function initCloudHost() {
         const statusEl = document.getElementById("host-peer-status");
-        if (peer) {
-          try { peer.destroy(); } catch (e) {}
-          peer = null;
-        }
-        connections.clear();
+        cleanupCloudHost();
         updateConnectedCountsUI();
 
-        if (typeof Peer === "undefined") {
+        const db = CloudDB.get();
+        if (!db) {
           statusEl.textContent = "🟠 離線模式（支援大屏、鍵盤與模擬平板）";
           return;
         }
 
-        statusEl.textContent = "🟡 正在建立無線搶答教室...";
-        try {
-          peer = new Peer(PEER_PREFIX + roomCode);
-          peer.on("open", () => {
-            statusEl.textContent = "🟢 無線連線已就緒（平板可掃碼加入）";
-          });
-          peer.on("connection", (conn) => {
-            connections.set(conn.peer, { conn, teamId: null });
-            conn.on("open", () => {
-              conn.send({ type: "STATE", payload: getBroadcastSnapshot() });
-              updateConnectedCountsUI();
+        statusEl.textContent = "🟡 正在建立 Firebase 雲端搶答教室...";
+        roomDocRef = db.collection(ROOM_COLLECTION).doc(roomCode);
+
+        const initialSnap = {
+          ...getBroadcastSnapshot(),
+          active: true,
+          createdAt: CloudDB.serverTimestamp(),
+          updatedAt: CloudDB.serverTimestamp()
+        };
+
+        roomDocRef.set(initialSnap).then(() => {
+          cloudConnected = true;
+          statusEl.textContent = "🟢 Firebase 雲端已就緒（平板可掃碼加入）";
+
+          unsubClients = roomDocRef.collection("clients").onSnapshot((snap) => {
+            connectedClients.clear();
+            snap.forEach((doc) => {
+              const d = doc.data() || {};
+              connectedClients.set(doc.id, { teamId: typeof d.teamId === "number" ? d.teamId : null });
             });
-            conn.on("data", (msg) => handleRemoteMessage(conn.peer, msg));
-            conn.on("close", () => {
-              connections.delete(conn.peer);
-              updateConnectedCountsUI();
+            updateConnectedCountsUI();
+          }, () => {});
+
+          unsubEvents = roomDocRef.collection("events").onSnapshot((snap) => {
+            const fresh = [];
+            snap.docChanges().forEach((change) => {
+              if (change.type === "added" && !processedEventIds.has(change.doc.id)) {
+                processedEventIds.add(change.doc.id);
+                fresh.push({ id: change.doc.id, ref: change.doc.ref, data: change.doc.data() || {} });
+              }
             });
-            conn.on("error", () => {
-              connections.delete(conn.peer);
-              updateConnectedCountsUI();
+            fresh.sort((a, b) => (a.data.clientTs || 0) - (b.data.clientTs || 0));
+            fresh.forEach((item) => {
+              handleRemoteMessage(item.data.clientId || item.id, item.data);
+              item.ref.delete().catch(() => {});
             });
-          });
-          peer.on("error", (err) => {
-            if (err && err.type === "unavailable-id") {
-              roomCode = String(Math.floor(1000 + Math.random() * 9000));
-              refreshQRCodes();
-              initPeerHost();
-            } else {
-              statusEl.textContent = "🟠 網路受限（仍可用大屏、鍵盤與模擬平板）";
-            }
-          });
-        } catch (e) {
-          statusEl.textContent = "🟠 單機模式（支援大屏、鍵盤與模擬平板）";
-        }
+          }, () => {});
+        }).catch(() => {
+          cloudConnected = false;
+          statusEl.textContent = "🟠 雲端連線受限（仍可用大屏、鍵盤與模擬平板）";
+        });
       }
 
       function getTeamConnectedCount(teamId) {
         let count = 0;
-        connections.forEach(c => { if (c.teamId === teamId) count++; });
+        connectedClients.forEach(c => { if (c.teamId === teamId) count++; });
         if (SimTablet.isOpen() && SimTablet.getTeamId() === teamId) count++;
         return count;
       }
 
       function updateConnectedCountsUI() {
-        let total = connections.size + (SimTablet.isOpen() ? 1 : 0);
+        let total = connectedClients.size + (SimTablet.isOpen() ? 1 : 0);
         document.getElementById("total-connected-count").textContent = `共 ${total} 台`;
         const pills = document.getElementById("lobby-connected-pills");
         pills.innerHTML = "";
@@ -2999,6 +3057,7 @@
         return {
           roomCode,
           phase: state.phase,
+          roundNonce,
           teams: state.teams.map(t => ({ id: t.id, name: t.name, color: t.color, score: t.score, streak: t.streak })),
           qIndex: state.qIndex,
           totalQ: state.questions.length,
@@ -3013,10 +3072,14 @@
 
       function broadcastState() {
         const snap = getBroadcastSnapshot();
-        connections.forEach(({ conn }) => {
-          try { if (conn.open) conn.send({ type: "STATE", payload: snap }); } catch (e) {}
-        });
         SimTablet.onHostState(snap);
+        if (roomDocRef && cloudConnected) {
+          roomDocRef.set({
+            ...snap,
+            active: true,
+            updatedAt: CloudDB.serverTimestamp()
+          }).catch(() => {});
+        }
       }
 
       function handleRemoteMessage(senderId, msg) {
@@ -3024,14 +3087,16 @@
         const isSim = senderId === "sim-local";
 
         if (msg.type === "JOIN_TEAM") {
-          if (!isSim && connections.has(senderId)) {
-            connections.get(senderId).teamId = msg.teamId;
+          if (!isSim && connectedClients.has(senderId)) {
+            connectedClients.get(senderId).teamId = msg.teamId;
           }
           updateConnectedCountsUI();
           broadcastState();
         } else if (msg.type === "BUZZ") {
+          if (!isSim && typeof msg.roundNonce === "number" && msg.roundNonce !== roundNonce) return;
           triggerBuzz(msg.teamId, isSim ? "📲 模擬平板" : "📱 無線平板", null);
         } else if (msg.type === "ANSWER") {
+          if (!isSim && typeof msg.qIndex === "number" && msg.qIndex !== state.qIndex) return;
           if (state.phase === "answering" && state.activeTeamId === msg.teamId) {
             const btn = document.querySelector(`.battle-opt-btn[data-idx="${msg.optIdx}"]`);
             handleOptionClick(msg.optIdx, btn, null);
@@ -3068,7 +3133,9 @@
             config.teamNames[i] = val;
             state.teams[i].name = val;
             updateConnectedCountsUI();
-            broadcastState();
+            SimTablet.onHostState(getBroadcastSnapshot());
+            clearTimeout(nameSyncTimer);
+            nameSyncTimer = setTimeout(() => broadcastState(), 320);
           });
           list.appendChild(item);
         });
@@ -3118,6 +3185,7 @@
         state.paused = false;
         state.lastResult = null;
         state.timeLeft = config.timeLimit;
+        roundNonce++;
         state.phase = config.buzzTiming === "reading" ? "reading" : "open";
         if (state.phase === "open") state.openTimestamp = Date.now();
 
@@ -3162,6 +3230,7 @@
 
       function openBuzzersNow() {
         if (state.phase !== "reading") return;
+        roundNonce++;
         state.phase = "open";
         state.openTimestamp = Date.now();
         SoundFX.openBuzz();
@@ -3357,6 +3426,7 @@
         const remaining = state.teams.length - state.lockedTeams.length;
 
         if (config.wrongRule === "steal" && remaining > 0) {
+          roundNonce++;
           state.phase = "open";
           state.activeTeamId = null;
           state.openTimestamp = Date.now();
@@ -3488,7 +3558,7 @@
         document.getElementById("btn-regen-room").addEventListener("click", () => {
           roomCode = String(Math.floor(1000 + Math.random() * 9000));
           refreshQRCodes();
-          initPeerHost();
+          initCloudHost();
           showToast(`🔄 已更換新房號：${roomCode}`);
         });
 
@@ -3595,10 +3665,15 @@
 
       return {
         init() {
+          if (initialized) return;
+          initialized = true;
           renderLobbyTeams();
           refreshQRCodes();
           initEvents();
-          initPeerHost();
+          initCloudHost();
+        },
+        ensureInitialized() {
+          if (!initialized) this.init();
         },
         handleRemoteMessage,
         getSnapshot: getBroadcastSnapshot,
@@ -3706,14 +3781,58 @@
     // 9. MODE 2 ENGINE: 學生平板「無線搶答鈴」 (ClientEngine)
     // =========================================================================
     const ClientEngine = (() => {
-      let peer = null;
-      let conn = null;
+      const clientId = "c_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
+      let roomDocRef = null;
+      let unsubRoom = null;
       let myTeamId = null;
       let latestSnap = null;
+      let actionPending = false;
+      let pendingResetTimer = null;
 
       function showClientStep(stepId) {
         ["client-step-connect", "client-step-team", "client-step-buzzer"].forEach(id => {
           document.getElementById(id).classList.toggle("active", id === stepId);
+        });
+      }
+
+      function disconnectRoom(resetToConnect) {
+        if (unsubRoom) { try { unsubRoom(); } catch (e) {} unsubRoom = null; }
+        if (roomDocRef) {
+          roomDocRef.collection("clients").doc(clientId).delete().catch(() => {});
+          roomDocRef = null;
+        }
+        clearTimeout(pendingResetTimer);
+        actionPending = false;
+        myTeamId = null;
+        latestSnap = null;
+        if (resetToConnect) showClientStep("client-step-connect");
+      }
+
+      function syncMyClientDoc(teamIdVal) {
+        if (!roomDocRef) return;
+        roomDocRef.collection("clients").doc(clientId).set({
+          clientId,
+          teamId: teamIdVal,
+          updatedAt: CloudDB.serverTimestamp()
+        }).catch(() => {});
+      }
+
+      function sendActionEvent(payload) {
+        if (!roomDocRef || actionPending) return;
+        actionPending = true;
+        clearTimeout(pendingResetTimer);
+        pendingResetTimer = setTimeout(() => { actionPending = false; }, 1400);
+
+        roomDocRef.collection("events").add({
+          clientId,
+          ...payload,
+          roundNonce: latestSnap && typeof latestSnap.roundNonce === "number" ? latestSnap.roundNonce : 0,
+          qIndex: latestSnap && typeof latestSnap.qIndex === "number" ? latestSnap.qIndex : 0,
+          clientTs: Date.now(),
+          createdAt: CloudDB.serverTimestamp()
+        }).catch(() => {
+          actionPending = false;
+          showToast("⚠️ 訊號傳送失敗，請再按一次");
         });
       }
 
@@ -3725,8 +3844,10 @@
           msgEl.style.color = "var(--error-red)";
           return;
         }
-        if (typeof Peer === "undefined") {
-          msgEl.textContent = "⚠️ 無法載入無線連線模組，請確認網路連線";
+
+        const db = CloudDB.get();
+        if (!db) {
+          msgEl.textContent = "⚠️ 無法載入雲端連線模組，請確認網路連線";
           msgEl.style.color = "var(--error-red)";
           return;
         }
@@ -3734,41 +3855,47 @@
         msgEl.textContent = `🟡 正在連線至教室 ${cleanCode}...`;
         msgEl.style.color = "var(--leaf-dark)";
 
-        try {
-          if (peer) peer.destroy();
-          peer = new Peer();
-          peer.on("open", () => {
-            conn = peer.connect(PEER_PREFIX + cleanCode, { reliable: true });
-            conn.on("open", () => {
-              msgEl.textContent = "🟢 連線成功！";
-              document.getElementById("client-joined-room-label").textContent = `已連線至教室房號：${cleanCode}`;
-              showClientStep("client-step-team");
-            });
-            conn.on("data", (data) => {
-              if (data && data.type === "STATE") {
-                latestSnap = data.payload;
-                renderClientTeamPicker();
-                if (myTeamId !== null) renderClientBuzzerScreen();
-              }
-            });
-            conn.on("close", () => {
-              showToast("⚠️ 與教室大屏已斷開連線");
-              myTeamId = null;
-              showClientStep("client-step-connect");
-            });
-          });
-          peer.on("error", () => {
-            msgEl.textContent = "❌ 找不到該教室房號，請確認大屏已開啟且房號正確";
+        disconnectRoom(false);
+        const targetRef = db.collection(ROOM_COLLECTION).doc(cleanCode);
+
+        targetRef.get().then((doc) => {
+          if (!doc.exists) {
+            msgEl.textContent = `❌ 找不到教室房號 ${cleanCode}，請確認大屏已開啟且房號正確`;
             msgEl.style.color = "var(--error-red)";
+            return;
+          }
+
+          roomDocRef = targetRef;
+          latestSnap = doc.data();
+          syncMyClientDoc(null);
+
+          msgEl.textContent = "🟢 連線成功！";
+          document.getElementById("client-joined-room-label").textContent = `已連線至教室房號：${cleanCode}`;
+          renderClientTeamPicker();
+          showClientStep("client-step-team");
+
+          unsubRoom = roomDocRef.onSnapshot((snap) => {
+            if (!snap.exists) {
+              showToast("⚠️ 教室房間已關閉");
+              disconnectRoom(true);
+              return;
+            }
+            latestSnap = snap.data();
+            actionPending = false;
+            clearTimeout(pendingResetTimer);
+            renderClientTeamPicker();
+            if (myTeamId !== null) renderClientBuzzerScreen();
+          }, () => {
+            showToast("⚠️ 雲端同步暫時中斷，正在重新連線...");
           });
-        } catch (e) {
-          msgEl.textContent = "❌ 連線失敗，請稍後再試";
+        }).catch(() => {
+          msgEl.textContent = "❌ 連線失敗，請檢查網路狀態後再試一次";
           msgEl.style.color = "var(--error-red)";
-        }
+        });
       }
 
       function renderClientTeamPicker() {
-        if (!latestSnap) return;
+        if (!latestSnap || !Array.isArray(latestSnap.teams)) return;
         const grid = document.getElementById("client-team-grid");
         grid.innerHTML = "";
         latestSnap.teams.forEach(t => {
@@ -3781,7 +3908,7 @@
           `;
           btn.addEventListener("click", () => {
             myTeamId = t.id;
-            if (conn && conn.open) conn.send({ type: "JOIN_TEAM", teamId: myTeamId });
+            syncMyClientDoc(myTeamId);
             showClientStep("client-step-buzzer");
             renderClientBuzzerScreen();
           });
@@ -3794,6 +3921,7 @@
         const team = latestSnap.teams[myTeamId];
         if (!team) {
           myTeamId = null;
+          syncMyClientDoc(null);
           showClientStep("client-step-team");
           return;
         }
@@ -3810,16 +3938,21 @@
         const buzzBtn = area.querySelector('[data-action="buzz"]');
         if (buzzBtn) {
           buzzBtn.addEventListener("click", () => {
+            if (actionPending) return;
             if (navigator.vibrate) navigator.vibrate(60);
             SoundFX.buzz();
-            if (conn && conn.open) conn.send({ type: "BUZZ", teamId: myTeamId });
+            buzzBtn.disabled = true;
+            buzzBtn.style.opacity = "0.75";
+            sendActionEvent({ type: "BUZZ", teamId: myTeamId });
           });
         }
         area.querySelectorAll('[data-action="answer"]').forEach(btn => {
           btn.addEventListener("click", () => {
+            if (actionPending) return;
             if (navigator.vibrate) navigator.vibrate(35);
             const idx = parseInt(btn.dataset.idx, 10);
-            if (conn && conn.open) conn.send({ type: "ANSWER", teamId: myTeamId, optIdx: idx });
+            btn.disabled = true;
+            sendActionEvent({ type: "ANSWER", teamId: myTeamId, optIdx: idx });
           });
         });
       }
@@ -3827,14 +3960,21 @@
       document.getElementById("btn-client-connect").addEventListener("click", () => {
         connectToRoom(document.getElementById("client-room-input").value);
       });
+      document.getElementById("client-room-input").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") connectToRoom(e.target.value);
+      });
       document.getElementById("btn-client-disconnect").addEventListener("click", () => {
-        if (peer) peer.destroy();
-        myTeamId = null;
-        showClientStep("client-step-connect");
+        disconnectRoom(true);
       });
       document.getElementById("btn-client-switch-team").addEventListener("click", () => {
         myTeamId = null;
+        syncMyClientDoc(null);
         showClientStep("client-step-team");
+      });
+      window.addEventListener("beforeunload", () => {
+        if (roomDocRef) {
+          roomDocRef.collection("clients").doc(clientId).delete().catch(() => {});
+        }
       });
 
       return {
