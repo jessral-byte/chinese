@@ -192,7 +192,7 @@
                             <span id="home-class-title">701班 學生名單</span>
                             <span id="home-student-count" class="text-xs sm:text-sm font-extrabold px-2.5 py-0.5 rounded-full bg-sage-50 text-sage-700 border border-sage-200">30 人</span>
                         </h2>
-                        <p class="text-xs text-slate-400 font-bold mt-1">請選擇任教班級，或點擊下方功能開始課堂管理</p>
+                        <p class="text-xs text-slate-400 font-bold mt-1">請選擇任教班級，或點擊任一位學生卡片查看該生所有缺交作業</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                         <button onclick="switchTab('homework')" class="px-3.5 py-2 rounded-xl bg-sage-600 hover:bg-sage-700 text-white font-extrabold text-xs sm:text-sm shadow-xs transition cursor-pointer">
@@ -683,6 +683,51 @@
     <div id="custom-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
         <div id="modal-box" class="bg-white rounded-3xl max-w-sm w-full p-5 sm:p-6 shadow-xl border border-stone-200"></div>
     </div>
+
+    <!-- 學生個人缺交作業清單彈窗 -->
+    <div id="student-detail-modal" onclick="if(event.target === this) closeStudentMissingModal()" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+        <div id="student-detail-box" class="bg-white rounded-3xl max-w-lg w-full max-h-[85vh] flex flex-col shadow-xl border border-stone-200 overflow-hidden"></div>
+    </div>
+
+    <script>
+        /* ==========================================================================
+           早期核心導覽掛載：確保 switchTab 在任何情況下都已掛載於全域 window
+           ========================================================================== */
+        if (typeof window.switchTab !== 'function') {
+            window.switchTab = function fallbackSwitchTab(tabName) {
+                try {
+                    const tabs = ['home', 'homework', 'summary', 'lottery', 'groups', 'manage'];
+                    tabs.forEach((t) => {
+                        const view = document.getElementById(`view-${t}`);
+                        const deskBtn = document.getElementById(`tab-btn-${t}`);
+                        const mobBtn = document.getElementById(`mob-tab-${t}`);
+                        const isActive = t === tabName;
+
+                        if (view) view.classList.toggle('hidden', !isActive);
+                        if (deskBtn) {
+                            deskBtn.className = isActive
+                                ? 'px-3.5 py-2 rounded-xl text-sm font-extrabold transition bg-white text-sage-700 shadow-xs cursor-pointer whitespace-nowrap'
+                                : 'px-3.5 py-2 rounded-xl text-sm font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer whitespace-nowrap';
+                        }
+                        if (mobBtn) {
+                            mobBtn.className = isActive
+                                ? 'flex flex-col items-center justify-center py-1.5 text-sage-600 font-extrabold cursor-pointer'
+                                : 'flex flex-col items-center justify-center py-1.5 text-slate-400 font-bold hover:text-slate-600 cursor-pointer';
+                        }
+                    });
+
+                    if (tabName === 'home' && typeof window.renderHomeView === 'function') window.renderHomeView();
+                    if (tabName === 'homework' && typeof window.renderHomeworkView === 'function') window.renderHomeworkView();
+                    if (tabName === 'summary' && typeof window.renderSummaryView === 'function') window.renderSummaryView();
+                    if (tabName === 'lottery' && typeof window.renderLotteryView === 'function') window.renderLotteryView();
+                    if (tabName === 'groups' && typeof window.renderGroupsView === 'function') window.renderGroupsView();
+                    if (tabName === 'manage' && typeof window.renderManageView === 'function') window.renderManageView();
+                } catch (err) {
+                    console.error('切換分頁發生錯誤:', err);
+                }
+            };
+        }
+    </script>
 
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -1787,7 +1832,10 @@
                         ${String(item.student.no).padStart(2, '0')}
                     </td>
                     <td class="py-3 px-3 sm:px-4 font-black text-slate-800 text-base">
-                        ${item.student.name}
+                        <button type="button" onclick="openStudentMissingModal('${item.student.id}')" title="點擊查看該生個人缺交作業清單"
+                            class="text-left hover:text-sage-600 underline decoration-stone-300 decoration-dotted underline-offset-4 transition cursor-pointer">
+                            ${item.student.name}
+                        </button>
                     </td>
                     <td class="py-3 px-2 sm:px-3 text-center">
                         ${item.unsubmittedCount > 0
@@ -1847,6 +1895,207 @@
         }
 
         /* ==========================================================================
+           5.6 學生個人缺交作業清單彈窗（支援當場補登狀態與一鍵複製個人通知）
+           ========================================================================== */
+        let activeDetailStudentId = null;
+
+        function openStudentMissingModal(studentId) {
+            const cls = getCurrentClass();
+            if (!cls) return;
+            const stu = cls.students.find(s => s.id === studentId);
+            if (!stu) return;
+
+            activeDetailStudentId = studentId;
+            renderStudentMissingModalContent();
+            const modal = document.getElementById('student-detail-modal');
+            if (modal) modal.classList.remove('hidden');
+        }
+
+        function closeStudentMissingModal() {
+            activeDetailStudentId = null;
+            const modal = document.getElementById('student-detail-modal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function updateStudentHwFromModal(studentId, hwId, newStatus) {
+            const cls = getCurrentClass();
+            if (!cls || !HW_STATUS_ORDER.includes(newStatus)) return;
+            const hw = cls.homeworks.find(h => h.id === hwId);
+            if (!hw) return;
+
+            hw.records[studentId] = newStatus;
+            playTone(newStatus);
+            saveState();
+            renderHomeworkView();
+            renderSummaryView();
+            renderStudentMissingModalContent();
+            showToast(`✅ 已更新「${hw.title}」為「${HW_STATUS_META[newStatus].label}」`);
+        }
+
+        function renderStudentMissingModalContent() {
+            const cls = getCurrentClass();
+            const box = document.getElementById('student-detail-box');
+            if (!cls || !box || !activeDetailStudentId) return;
+
+            const stu = cls.students.find(s => s.id === activeDetailStudentId);
+            if (!stu) {
+                closeStudentMissingModal();
+                return;
+            }
+
+            const unsubmittedList = [];
+            const correctionList = [];
+            const otherList = [];
+
+            cls.homeworks.forEach(hw => {
+                const st = normalizeHwStatus(hw.records[stu.id]);
+                const entry = { hw, status: st };
+                if (st === 'unsubmitted') unsubmittedList.push(entry);
+                else if (st === 'correction') correctionList.push(entry);
+                else otherList.push(entry);
+            });
+
+            const missingAll = [...unsubmittedList, ...correctionList];
+
+            const buildRowHtml = ({ hw, status }) => {
+                const meta = HW_STATUS_META[status];
+                const optionsHtml = HW_STATUS_ORDER.map(key => {
+                    const m = HW_STATUS_META[key];
+                    return `<option value="${key}" ${key === status ? 'selected' : ''}>${m.icon} ${m.label}</option>`;
+                }).join('');
+
+                return `
+                    <div class="flex items-center justify-between gap-2 p-3 rounded-2xl border ${status === 'unsubmitted' ? 'bg-rose-50/50 border-rose-200/80' : status === 'correction' ? 'bg-amber-50/50 border-amber-200/80' : 'bg-stone-50 border-stone-200/70'}">
+                        <div class="min-w-0 flex-1">
+                            <div class="font-extrabold text-sm sm:text-base text-slate-800 truncate">${hw.title}</div>
+                        </div>
+                        <select onchange="updateStudentHwFromModal('${stu.id}', '${hw.id}', this.value)"
+                            class="shrink-0 text-xs font-extrabold px-2.5 py-1.5 rounded-xl border border-black/10 focus:outline-none cursor-pointer ${meta.badgeStyle}">
+                            ${optionsHtml}
+                        </select>
+                    </div>
+                `;
+            };
+
+            const missingSectionHtml = missingAll.length > 0
+                ? `<div class="space-y-2">${missingAll.map(buildRowHtml).join('')}</div>`
+                : `
+                    <div class="py-8 px-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 text-center space-y-1">
+                        <div class="text-3xl">🎉</div>
+                        <div class="font-black text-emerald-800 text-base">太棒了！目前完全沒有缺交或待訂正作業！</div>
+                        <div class="text-xs font-bold text-emerald-600">累計 ${cls.homeworks.length} 份作業皆已處理完畢</div>
+                    </div>
+                `;
+
+            const otherSectionHtml = otherList.length > 0
+                ? `
+                    <details class="pt-2 border-t border-stone-100">
+                        <summary class="text-xs font-extrabold text-slate-400 hover:text-slate-600 cursor-pointer py-1">
+                            展開其餘已交／完成／通過／請假作業（共 ${otherList.length} 份）
+                        </summary>
+                        <div class="mt-2 space-y-2">
+                            ${otherList.map(buildRowHtml).join('')}
+                        </div>
+                    </details>
+                `
+                : '';
+
+            box.innerHTML = `
+                <!-- 彈窗標題列 -->
+                <div class="p-4 sm:p-5 border-b border-stone-100 flex items-center justify-between gap-2 bg-stone-50/60">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="px-2.5 py-1 rounded-xl bg-sage-600 text-white font-black text-xs sm:text-sm shrink-0">
+                            ${String(stu.no).padStart(2, '0')} 號
+                        </span>
+                        <div class="min-w-0">
+                            <h3 class="text-lg sm:text-xl font-black text-slate-800 truncate">${stu.name} 的作業清單</h3>
+                            <p class="text-[11px] font-bold text-slate-400">${cls.name}・累計 ${cls.homeworks.length} 份作業</p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="closeStudentMissingModal()" class="w-8 h-8 rounded-full bg-stone-200/70 hover:bg-stone-300 text-slate-600 font-bold cursor-pointer shrink-0">✕</button>
+                </div>
+
+                <!-- 統計摘要列 -->
+                <div class="px-4 sm:px-5 pt-3 pb-2 grid grid-cols-3 gap-2">
+                    <div class="rounded-xl bg-rose-50 border border-rose-200/70 py-2 text-center">
+                        <div class="text-[11px] font-extrabold text-rose-600">❌ 未交</div>
+                        <div class="text-lg font-black text-rose-700">${unsubmittedList.length} <span class="text-xs">份</span></div>
+                    </div>
+                    <div class="rounded-xl bg-amber-50 border border-amber-200/70 py-2 text-center">
+                        <div class="text-[11px] font-extrabold text-amber-700">✏️ 待訂正</div>
+                        <div class="text-lg font-black text-amber-800">${correctionList.length} <span class="text-xs">份</span></div>
+                    </div>
+                    <div class="rounded-xl bg-emerald-50 border border-emerald-200/70 py-2 text-center">
+                        <div class="text-[11px] font-extrabold text-emerald-700">✅ 其他/完成</div>
+                        <div class="text-lg font-black text-emerald-700">${otherList.length} <span class="text-xs">份</span></div>
+                    </div>
+                </div>
+
+                <!-- 可捲動作業清單區 -->
+                <div class="p-4 sm:p-5 overflow-y-auto space-y-3 flex-1">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-extrabold text-slate-500">🚨 目前缺交與待訂正項目（可直接切換狀態）</span>
+                        <span class="text-xs font-black text-rose-600">共 ${missingAll.length} 份</span>
+                    </div>
+                    ${missingSectionHtml}
+                    ${otherSectionHtml}
+                </div>
+
+                <!-- 底部操作按鈕列 -->
+                <div class="p-4 border-t border-stone-100 bg-stone-50/60 flex items-center gap-2">
+                    <button type="button" onclick="copyStudentMissingList('${stu.id}')" class="flex-1 py-2.5 rounded-2xl bg-sage-600 hover:bg-sage-700 text-white font-extrabold text-sm shadow-xs transition cursor-pointer">
+                        📋 複製該生缺交通知
+                    </button>
+                    <button type="button" onclick="closeStudentMissingModal()" class="px-5 py-2.5 rounded-2xl bg-stone-200/80 hover:bg-stone-300 text-slate-700 font-extrabold text-sm transition cursor-pointer">
+                        關閉
+                    </button>
+                </div>
+            `;
+        }
+
+        function copyStudentMissingList(studentId) {
+            const cls = getCurrentClass();
+            if (!cls) return;
+            const stu = cls.students.find(s => s.id === studentId);
+            if (!stu) return;
+
+            const today = new Date();
+            const dateStr = `${today.getMonth() + 1}/${today.getDate()}`;
+            const unsubmittedTitles = [];
+            const correctionTitles = [];
+
+            cls.homeworks.forEach(hw => {
+                const st = normalizeHwStatus(hw.records[stu.id]);
+                if (st === 'unsubmitted') unsubmittedTitles.push(hw.title);
+                else if (st === 'correction') correctionTitles.push(hw.title);
+            });
+
+            const totalMissing = unsubmittedTitles.length + correctionTitles.length;
+            if (totalMissing === 0) {
+                copyTextToClipboard(
+                    `🎉 【${cls.name} ${String(stu.no).padStart(2, '0')}號 ${stu.name} 作業通知（${dateStr}）】\n目前所有作業（共 ${cls.homeworks.length} 份）皆已繳交且完成，非常棒！`,
+                    `📋 已複製 ${stu.name} 的作業完成通知！`
+                );
+                return;
+            }
+
+            const lines = [
+                `📋 【${cls.name} ${String(stu.no).padStart(2, '0')}號 ${stu.name} 缺交作業清單（${dateStr}）】`
+            ];
+            if (unsubmittedTitles.length > 0) {
+                lines.push(`❌ 尚未繳交（${unsubmittedTitles.length}份）：`);
+                unsubmittedTitles.forEach((t, i) => lines.push(`   ${i + 1}. ${t}`));
+            }
+            if (correctionTitles.length > 0) {
+                lines.push(`✏️ 需要訂正（${correctionTitles.length}份）：`);
+                correctionTitles.forEach((t, i) => lines.push(`   ${i + 1}. ${t}`));
+            }
+            lines.push(`共計 ${totalMissing} 份待完成，請儘快補交或訂正喔！`);
+
+            copyTextToClipboard(lines.join('\n'), `📋 已複製 ${stu.name} 的個人缺交清單！`);
+        }
+
+        /* ==========================================================================
            6. 功能二：幸運抽籤邏輯與動畫
            ========================================================================== */
         let lotteryState = {
@@ -1887,6 +2136,8 @@
         function getLotteryCandidates() {
             const cls = getCurrentClass();
             const hw = getCurrentHomework();
+            if (!cls) return [];
+
             const exUnsubmitted = document.getElementById('lot-chk-unsubmitted')?.checked;
             const exCorrection = document.getElementById('lot-chk-correction')?.checked;
             const exAbsent = document.getElementById('lot-chk-absent')?.checked;
@@ -1894,7 +2145,7 @@
             return cls.students.filter(stu => {
                 if (lotteryState.excludedIds.has(stu.id)) return false;
                 if (lotteryState.mode === 'unique' && lotteryState.drawnHistory.includes(stu.id)) return false;
-                if (hw) {
+                if (hw && hw.records) {
                     const st = normalizeHwStatus(hw.records[stu.id]);
                     if (exUnsubmitted && st === 'unsubmitted') return false;
                     if (exCorrection && st === 'correction') return false;
@@ -1920,17 +2171,22 @@
                 const el = document.getElementById(id);
                 if (el) el.checked = false;
             });
-            document.getElementById('lottery-result-box').innerHTML = `
-                <div class="text-slate-400 font-bold text-base sm:text-lg text-center">
-                    準備好了嗎？點擊下方按鈕抽出幸運兒 ✨
-                </div>
-            `;
+            const box = document.getElementById('lottery-result-box');
+            if (box) {
+                box.innerHTML = `
+                    <div class="text-slate-400 font-bold text-base sm:text-lg text-center">
+                        準備好了嗎？點擊下方按鈕抽出幸運兒 ✨
+                    </div>
+                `;
+            }
             renderLotteryView();
             showToast('🔄 已重置抽籤名單與紀錄');
         }
 
         function renderLotteryView() {
             const cls = getCurrentClass();
+            if (!cls) return;
+
             const candidates = getLotteryCandidates();
             const poolEl = document.getElementById('lot-pool-count');
             const drawnEl = document.getElementById('lot-drawn-count');
@@ -1966,8 +2222,10 @@
             const drawCount = Math.min(lotteryState.count, candidates.length);
             lotteryState.isRolling = true;
             const btn = document.getElementById('btn-start-lottery');
-            btn.disabled = true;
-            btn.classList.add('opacity-60');
+            if (btn) {
+                btn.disabled = true;
+                btn.classList.add('opacity-60');
+            }
 
             const box = document.getElementById('lottery-result-box');
             let ticks = 0;
@@ -1983,12 +2241,14 @@
                     sample.push(tempPool.splice(rIdx, 1)[0]);
                 }
 
-                box.innerHTML = sample.map(s => `
-                    <div class="px-5 py-3.5 rounded-2xl bg-amberwarm-100 border-2 border-amberwarm-400 text-amber-900 shadow-sm min-w-[115px] text-center">
-                        <div class="text-xs font-extrabold text-amber-700">${String(s.no).padStart(2, '0')} 號</div>
-                        <div class="text-2xl sm:text-3xl font-black mt-0.5">${s.name}</div>
-                    </div>
-                `).join('');
+                if (box) {
+                    box.innerHTML = sample.map(s => `
+                        <div class="px-5 py-3.5 rounded-2xl bg-amberwarm-100 border-2 border-amberwarm-400 text-amber-900 shadow-sm min-w-[115px] text-center">
+                            <div class="text-xs font-extrabold text-amber-700">${String(s.no).padStart(2, '0')} 號</div>
+                            <div class="text-2xl sm:text-3xl font-black mt-0.5">${s.name}</div>
+                        </div>
+                    `).join('');
+                }
 
                 if (ticks >= maxTicks) {
                     clearInterval(timer);
@@ -2003,18 +2263,22 @@
                         }
                     }
 
-                    box.innerHTML = finalWinners.map(s => `
-                        <div class="animate-pop-in px-6 py-4 rounded-3xl bg-gradient-to-br from-amber-400 to-orange-400 text-white border-2 border-amber-200 shadow-lg min-w-[130px] text-center">
-                            <div class="text-xs font-extrabold opacity-90">🎉 ${String(s.no).padStart(2, '0')} 號</div>
-                            <div class="text-2xl sm:text-4xl font-black mt-1 tracking-wide">${s.name}</div>
-                        </div>
-                    `).join('');
+                    if (box) {
+                        box.innerHTML = finalWinners.map(s => `
+                            <div class="animate-pop-in px-6 py-4 rounded-3xl bg-gradient-to-br from-amber-400 to-orange-400 text-white border-2 border-amber-200 shadow-lg min-w-[130px] text-center">
+                                <div class="text-xs font-extrabold opacity-90">🎉 ${String(s.no).padStart(2, '0')} 號</div>
+                                <div class="text-2xl sm:text-4xl font-black mt-1 tracking-wide">${s.name}</div>
+                            </div>
+                        `).join('');
+                    }
 
                     playTone('win');
                     launchConfetti();
                     lotteryState.isRolling = false;
-                    btn.disabled = false;
-                    btn.classList.remove('opacity-60');
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.classList.remove('opacity-60');
+                    }
                     renderLotteryView();
                 }
             }, 65);
@@ -2037,20 +2301,21 @@
             const input = document.getElementById('grp-number-input');
 
             if (mode === 'byGroups') {
-                btnGroups.className = 'flex-1 py-2 rounded-xl text-sm font-extrabold bg-white text-sage-700 shadow-xs transition cursor-pointer';
-                btnSize.className = 'flex-1 py-2 rounded-xl text-sm font-bold text-slate-500 transition cursor-pointer';
-                label.textContent = '分成幾組：';
-                input.value = 6;
+                if (btnGroups) btnGroups.className = 'flex-1 py-2 rounded-xl text-sm font-extrabold bg-white text-sage-700 shadow-xs transition cursor-pointer';
+                if (btnSize) btnSize.className = 'flex-1 py-2 rounded-xl text-sm font-bold text-slate-500 transition cursor-pointer';
+                if (label) label.textContent = '分成幾組：';
+                if (input) input.value = 6;
             } else {
-                btnSize.className = 'flex-1 py-2 rounded-xl text-sm font-extrabold bg-white text-sage-700 shadow-xs transition cursor-pointer';
-                btnGroups.className = 'flex-1 py-2 rounded-xl text-sm font-bold text-slate-500 transition cursor-pointer';
-                label.textContent = '每組幾人：';
-                input.value = 5;
+                if (btnSize) btnSize.className = 'flex-1 py-2 rounded-xl text-sm font-extrabold bg-white text-sage-700 shadow-xs transition cursor-pointer';
+                if (btnGroups) btnGroups.className = 'flex-1 py-2 rounded-xl text-sm font-bold text-slate-500 transition cursor-pointer';
+                if (label) label.textContent = '每組幾人：';
+                if (input) input.value = 5;
             }
         }
 
         function adjustGroupInput(delta) {
             const input = document.getElementById('grp-number-input');
+            if (!input) return;
             let val = parseInt(input.value || '6', 10) + delta;
             val = Math.max(2, Math.min(20, val));
             input.value = val;
@@ -2059,11 +2324,13 @@
         function generateGroups() {
             const cls = getCurrentClass();
             const hw = getCurrentHomework();
-            const exAbsent = document.getElementById('grp-chk-absent')?.checked;
-            const inputVal = Math.max(2, parseInt(document.getElementById('grp-number-input').value || '6', 10));
+            if (!cls) return;
 
-            let students = cls.students.filter(s => {
-                if (exAbsent && hw && normalizeHwStatus(hw.records[s.id]) === 'absent') return false;
+            const exAbsent = document.getElementById('grp-chk-absent')?.checked;
+            const inputVal = Math.max(2, parseInt(document.getElementById('grp-number-input')?.value || '6', 10));
+
+            const students = cls.students.filter(s => {
+                if (exAbsent && hw && hw.records && normalizeHwStatus(hw.records[s.id]) === 'absent') return false;
                 return true;
             });
 
@@ -2078,7 +2345,7 @@
                 [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
             }
 
-            let numGroups = groupingState.mode === 'byGroups'
+            const numGroups = groupingState.mode === 'byGroups'
                 ? Math.min(inputVal, shuffled.length)
                 : Math.max(1, Math.ceil(shuffled.length / inputVal));
 
@@ -2132,6 +2399,12 @@
 
             const g1 = groupingState.groups[src.groupIdx];
             const g2 = groupingState.groups[groupIdx];
+            if (!g1 || !g2 || !g1.members[src.memberIdx] || !g2.members[memberIdx]) {
+                groupingState.swapSource = null;
+                renderGroupsView();
+                return;
+            }
+
             const m1 = g1.members[src.memberIdx];
             const m2 = g2.members[memberIdx];
 
@@ -2150,6 +2423,7 @@
         function setGroupLeader(event, groupIdx, stuId) {
             event.stopPropagation();
             const g = groupingState.groups[groupIdx];
+            if (!g) return;
             g.leaderId = g.leaderId === stuId ? null : stuId;
             playTone('tick');
             renderGroupsView();
@@ -2222,6 +2496,7 @@
                 return;
             }
             const cls = getCurrentClass();
+            if (!cls) return;
             const lines = [`👥 【${cls.name} 課堂分組名單】`];
             groupingState.groups.forEach(g => {
                 const membersText = g.members.map(m => {
@@ -2238,6 +2513,7 @@
            ========================================================================== */
         function renderManageView() {
             const cls = getCurrentClass();
+            if (!cls) return;
             const nameInput = document.getElementById('manage-class-name');
             const rosterArea = document.getElementById('manage-roster-textarea');
             if (nameInput) nameInput.value = cls.name;
@@ -2248,8 +2524,9 @@
 
         function saveClassRoster() {
             const cls = getCurrentClass();
-            const newName = document.getElementById('manage-class-name').value.trim();
-            const rawLines = document.getElementById('manage-roster-textarea').value.split('\n');
+            if (!cls) return;
+            const newName = document.getElementById('manage-class-name')?.value.trim() || '';
+            const rawLines = (document.getElementById('manage-roster-textarea')?.value || '').split('\n');
 
             if (newName) cls.name = newName;
 
@@ -2312,6 +2589,7 @@
                 return;
             }
             const cls = getCurrentClass();
+            if (!cls) return;
             showConfirmModal(
                 '刪除班級確認',
                 `確定要永久刪除「${cls.name}」的所有名單與作業紀錄嗎？`,
@@ -2330,7 +2608,7 @@
                 const jsonStr = JSON.stringify(appState);
                 const encoded = btoa(unescape(encodeURIComponent(jsonStr)));
                 const box = document.getElementById('sync-code-box');
-                box.value = encoded;
+                if (box) box.value = encoded;
                 copyTextToClipboard(encoded, '📋 已產生並複製「班級同步碼」！');
             } catch (e) {
                 showToast('⚠️ 產生同步碼失敗');
@@ -2338,7 +2616,8 @@
         }
 
         function importSyncCode() {
-            const raw = document.getElementById('sync-code-box').value.trim();
+            const box = document.getElementById('sync-code-box');
+            const raw = box ? box.value.trim() : '';
             if (!raw) {
                 showToast('⚠️ 請先在文字框貼上同步碼！');
                 return;
@@ -2349,7 +2628,7 @@
                 if (!parsed || !Array.isArray(parsed.classes) || parsed.classes.length === 0) {
                     throw new Error('格式不正確');
                 }
-                appState = parsed;
+                appState = sanitizeAppState(parsed);
                 saveState();
                 refreshAllViews();
                 showToast('✅ 成功從同步碼還原所有班級資料！');
@@ -2379,7 +2658,7 @@
                 try {
                     const parsed = JSON.parse(e.target.result);
                     if (!parsed || !Array.isArray(parsed.classes)) throw new Error('無效格式');
-                    appState = parsed;
+                    appState = sanitizeAppState(parsed);
                     saveState();
                     refreshAllViews();
                     showToast('📥 已成功匯入備份檔案！');
@@ -2473,6 +2752,7 @@
         function showPromptModal(title, desc, defaultVal, onConfirm) {
             const modal = document.getElementById('custom-modal');
             const box = document.getElementById('modal-box');
+            if (!modal || !box) return;
             box.innerHTML = `
                 <h3 class="text-lg font-black text-slate-800 mb-1">${title}</h3>
                 <p class="text-sm font-bold text-slate-500 mb-3">${desc}</p>
@@ -2503,6 +2783,7 @@
         function showConfirmModal(title, desc, onConfirm) {
             const modal = document.getElementById('custom-modal');
             const box = document.getElementById('modal-box');
+            if (!modal || !box) return;
             box.innerHTML = `
                 <h3 class="text-lg font-black text-slate-800 mb-1">${title}</h3>
                 <p class="text-sm font-bold text-slate-600 mb-5">${desc}</p>
@@ -2580,13 +2861,22 @@
         window.copyHwListByType = copyHwListByType;
         window.cycleStudentHwStatus = cycleStudentHwStatus;
         window.setStudentHwStatus = setStudentHwStatus;
+        window.renderHomeView = renderHomeView;
+        window.renderHomeworkView = renderHomeworkView;
+        window.renderSummaryView = renderSummaryView;
+        window.renderLotteryView = renderLotteryView;
+        window.renderGroupsView = renderGroupsView;
+        window.renderManageView = renderManageView;
         window.setSummaryFilter = setSummaryFilter;
         window.setSummarySort = setSummarySort;
         window.jumpToHomeworkFromSummary = jumpToHomeworkFromSummary;
         window.copySummaryReport = copySummaryReport;
+        window.openStudentMissingModal = openStudentMissingModal;
+        window.closeStudentMissingModal = closeStudentMissingModal;
+        window.updateStudentHwFromModal = updateStudentHwFromModal;
+        window.copyStudentMissingList = copyStudentMissingList;
         window.setLotteryMode = setLotteryMode;
         window.setLotteryCount = setLotteryCount;
-        window.renderLotteryView = renderLotteryView;
         window.startLotteryDraw = startLotteryDraw;
         window.resetLotteryHistory = resetLotteryHistory;
         window.setGroupMode = setGroupMode;
